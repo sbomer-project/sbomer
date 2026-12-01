@@ -20,7 +20,7 @@
 set -e
 set -o pipefail
 
-SBOMER_JDK_VERSION="17.0.12-tem"
+SBOMER_JDK_VERSION="17.0.21.1+2-tem"
 NODEJS_VERSION="lts/iron"
 SYFT_VERSION="1.27.1"
 SBT_VERSION="1.10.7"
