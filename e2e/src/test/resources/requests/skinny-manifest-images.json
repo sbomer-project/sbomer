@@ -2,11 +2,11 @@
 {
     "apiVersion": "sbomer.jboss.org/v1alpha1",
     "type": "image",
-    "image": "registry.redhat.io/openshift4/ose-egress-http-proxy@sha256:ce1e5acecb4dfa89d2b3a4ed97faa84dfbeecc115083c8f0017b4fb89fc6e400"
+    "image": "registry.redhat.io/openshift4/ose-egress-http-proxy-rhel9@sha256:734d50b1420cec260786e1e4186089f58dda3058db4b16339501c339fa908983"
 },
 {
     "apiVersion": "sbomer.jboss.org/v1alpha1",
     "type": "image",
-    "image": "registry.redhat.io/openshift4/oc-mirror-plugin-rhel8@sha256:80acc20087bec702fcb2624345f3dda071cd78092e5d3c972d75615b837549de"
+    "image": "registry.redhat.io/openshift4/oc-mirror-plugin-rhel9@sha256:e822a59489492a309251e01bba11ebabf3e433c5bc28a088d7ad95cb213fcb88"
 }
 ]
