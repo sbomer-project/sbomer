@@ -77,7 +77,7 @@
 ###
 
 # https://catalog.redhat.com/software/containers/ubi9/openjdk-17/61ee7c26ed74b2ffb22b07f6
-FROM registry.access.redhat.com/ubi9/openjdk-17@sha256:a4f760661961168493a79b44b4d2047a7a0b29a5cccd89168cfb469060abb99e
+FROM registry.access.redhat.com/ubi9/openjdk-17:1.24-6.1795165351
 
 ENV LANGUAGE='en_US:en'
 
