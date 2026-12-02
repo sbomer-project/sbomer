@@ -52,7 +52,7 @@ class ContainerImageGenerationRequestIT extends E2EStageBase {
     }
 
     // private static final String MANDREL_IMAGE =
-    // "registry.redhat.io/quarkus/mandrel-for-jdk-21-rhel8@sha256:a406de0fd344785fb39eba81cbef01cf7fb3e2be43d0e671a8587d1abe1418b4";
+    // "registry.redhat.io/quarkus/mandrel-25-rhel9@sha256:eda9da53fa8f48e23a711b1052ea80b1fc941cc1c6113135ca4eb950fff90091";
 
     private static Stream<JsonObject> requestBodies() throws IOException {
         String requestBodies = Files.readString(sbomPath("skinny-manifest-images.json"));
