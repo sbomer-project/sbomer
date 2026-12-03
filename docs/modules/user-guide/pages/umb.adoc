@@ -21,17 +21,7 @@ xref:processors/redhat-product.adoc[required configuration] at the generation re
 NOTE: Majority of generated manifests do not have Red Hat product configuration provided which means
 that no UMB messages will be produced for these manifests, even though these were generated successfully.
 
-All messages are sent to the `/topic/VirtualTopic.eng.pnc.sbom.spike.complete` topic. You can see produced
-message by visiting the link:https://datagrepper.engineering.redhat.com/raw?delta=2592000&topic=/topic/VirtualTopic.eng.pnc.sbom.spike.complete[Datagrepper page].
-
-[WARNING]
-====
-By default Datagrepper shows messages sent in the last days. If you want to see more, you need to provide
-the `delta` parameter (or `start` and `stop` parameters). See link:https://datagrepper.engineering.redhat.com/reference[documentation].
-
-For example link:https://datagrepper.engineering.redhat.com/raw?delta=2592000&topic=/topic/VirtualTopic.eng.pnc.sbom.spike.complete[this link]
-gives you list of all messages sent in the *last 30 days*.
-====
+All messages are sent to the `/topic/VirtualTopic.eng.pnc.sbom.spike.complete` topic.
 
 ==== Message Schema
 

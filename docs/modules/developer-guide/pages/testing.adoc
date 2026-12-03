@@ -21,12 +21,11 @@ $ ./hack/run-test-integ.sh
 In order to run e2e test we need to target some environment. Currently we only use the
 xref:admin-guide:deployment-environments.adoc#staging[staging environment] for this purpose.
 
-Two environment variables should be provided:
+One environment variable should be provided:
 
-- `SBOMER_STAGE_URL` -- a url to the staging deployment of SBOMer, and
-- `DATAGREPPER_STAGE_URL` -- a url to the staging deployment of the link:https://github.com/fedora-infra/datagrepper[datagrepper] instance.
+- `SBOMER_STAGE_URL` -- a url to the staging deployment of SBOMer.
 
 [source,console]
 ----
-$ ./hack/run-test-e2e.sh -P e2e-stage -DsbomerStageUri=$SBOMER_STAGE_URL -DdatagrepperStageUri=$DATAGREPPER_STAGE_URL
+$ ./hack/run-test-e2e.sh -P e2e-stage -DsbomerStageUri=$SBOMER_STAGE_URL
 ----
