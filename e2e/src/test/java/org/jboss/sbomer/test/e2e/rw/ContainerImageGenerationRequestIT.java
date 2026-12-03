@@ -75,17 +75,7 @@ class ContainerImageGenerationRequestIT extends E2EStageBase {
         log.info("Mandrel container image - Generation Request created: {}", generationId);
 
         // TODO: UMB check disabled, because we do not add product coordinates anymore which control if we should send
-        // UMB message
-        // log.info("Mandrel container image finished, waiting for UMB message");
-
-        // // TODO: Expect 4 messages
-        // publishedUmbMessage(generationId, message -> {
-        // message.body("headers.generation_request_id", CoreMatchers.is(generationId))
-        // .body("headers.container_image", CoreMatchers.is(MANDREL_IMAGE))
-        // .body("msg.sbom.generationRequest.id", CoreMatchers.is(generationId))
-        // .body("msg.sbom.generationRequest.type", CoreMatchers.is("CONTAINERIMAGE"))
-        // .body("msg.sbom.generationRequest.containerimage.name", CoreMatchers.is(MANDREL_IMAGE));
-        // });
+        // UMB message. The datagrepper-based UMB message check has been removed entirely: datagrepper is deprecated.
 
         final Response response = getManifestsForGeneration(generationId);
 

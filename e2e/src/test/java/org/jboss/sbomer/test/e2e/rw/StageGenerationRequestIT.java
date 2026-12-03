@@ -25,7 +25,6 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 
-import org.hamcrest.CoreMatchers;
 import org.jboss.sbomer.test.e2e.E2EStageBase;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
@@ -60,16 +59,7 @@ class StageGenerationRequestIT extends E2EStageBase {
         String generationId = generationIds.get(0);
         log.info("Maven build - Generation Request created: {}", generationId);
 
-        log.info("Maven build finished, waiting for UMB message");
-
-        publishedUmbMessage(
-                generationId,
-                message -> message.body("headers.generation_request_id", CoreMatchers.is(generationId))
-                        .body("headers.pnc_build_id", CoreMatchers.is(MAVEN_BUILD_ID))
-                        .body("msg.build.id", CoreMatchers.is(MAVEN_BUILD_ID))
-                        .body("msg.sbom.generationRequest.id", CoreMatchers.is(generationId)));
-
-        log.info("Maven build passed");
+        log.info("Maven build finished");
     }
 
     @Test
@@ -83,15 +73,6 @@ class StageGenerationRequestIT extends E2EStageBase {
         String generationId = generationIds.get(0);
 
         log.info("Gradle 5 build - Generation Request created: {}", generationId);
-
-        // log.info("Gradle 5 build finished, waiting for UMB message");
-
-        // publishedUmbMessage(generationId, message -> {
-        // message.body("headers.generation_request_id", CoreMatchers.is(generationId))
-        // .body("headers.pnc_build_id", CoreMatchers.is(GRADLE_5_BUILD_ID))
-        // .body("msg.build.id", CoreMatchers.is(GRADLE_5_BUILD_ID))
-        // .body("msg.sbom.generationRequest.id", CoreMatchers.is(generationId));
-        // });
 
         log.info("Gradle 5 build passed");
     }
@@ -109,18 +90,6 @@ class StageGenerationRequestIT extends E2EStageBase {
 
         log.info("Gradle 4 build - Generation Request created: {}", generationId);
 
-        // log.info("Gradle 4 build finished, waiting for UMB message");
-
-        // Awaitility.await().atMost(2, TimeUnit.MINUTES).pollInterval(5, TimeUnit.SECONDS).until(() -> {
-        // givenLastCompleteUmbMessageForGeneration(gradle4GenerationRequestId).then()
-        // .body("raw_messages[0].headers.generation_request_id", CoreMatchers.is(gradle4GenerationRequestId))
-        // .body("raw_messages[0].headers.pnc_build_id", CoreMatchers.is(GRADLE_4_BUILD_ID))
-        // .body("raw_messages[0].msg.build.id", CoreMatchers.is(GRADLE_4_BUILD_ID))
-        // .body("raw_messages[0].msg.sbom.generationRequest.id", CoreMatchers.is(gradle4GenerationRequestId));
-
-        // return true;
-        // });
-
         log.info("Gradle 4 build passed");
     }
 
@@ -135,15 +104,6 @@ class StageGenerationRequestIT extends E2EStageBase {
         String generationId = generationIds.get(0);
 
         log.info("NodeJs NPM build - Generation Request created: {}", generationId);
-
-        // log.info("Node.js NPM build finished, waiting for UMB message");
-
-        // publishedUmbMessage(generationId, message -> {
-        // message.body("headers.generation_request_id", CoreMatchers.is(generationId))
-        // .body("headers.pnc_build_id", CoreMatchers.is(NODEJS_NPM_BUILD_ID))
-        // .body("msg.build.id", CoreMatchers.is(NODEJS_NPM_BUILD_ID))
-        // .body("msg.sbom.generationRequest.id", CoreMatchers.is(generationId));
-        // });
 
         log.info("NodeJs NPM build passed");
     }

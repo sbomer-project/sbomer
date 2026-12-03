@@ -18,23 +18,15 @@
 package org.jboss.sbomer.test.e2e;
 
 import java.util.List;
-import java.util.Map;
-import java.util.OptionalInt;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
 import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
 import org.awaitility.Awaitility;
-
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import io.restassured.path.json.JsonPath;
 import io.restassured.response.Response;
-import io.restassured.response.ValidatableResponse;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 
@@ -42,41 +34,15 @@ import lombok.extern.slf4j.Slf4j;
 public abstract class E2EBase {
 
     @Data
-    @JsonIgnoreProperties(ignoreUnknown = true)
     public static class GenerationRequest {
         String id;
         String type;
     }
 
-    @Data
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    public static class Sbom {
-        GenerationRequest generationRequest;
-    }
-
-    @Data
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    public static class Message {
-        Sbom sbom;
-    }
-
-    @Data
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    public static class RawMessage {
-        Map<String, String> headers;
-        Message msg;
-    }
-
-    public abstract String datagrepperUriPropertyName();
-
     public abstract String sbomerUriPropertyName();
 
     protected String getSbomerBaseUri() {
         return validateProperty(sbomerUriPropertyName());
-    }
-
-    protected String getDatagrepperBaseUri() {
-        return validateProperty(datagrepperUriPropertyName());
     }
 
     private String validateProperty(String propertyName) {
@@ -154,55 +120,6 @@ public abstract class E2EBase {
         });
 
         log.info("Generation '{}' successfully finished", generationId);
-    }
-
-    public void publishedUmbMessage(String generationRequestId, Consumer<ValidatableResponse> consumer) {
-        AtomicReference<ValidatableResponse> atomicResponse = new AtomicReference<>();
-
-        Awaitility.await().atMost(2, TimeUnit.MINUTES).pollInterval(5, TimeUnit.SECONDS).until(() -> {
-
-            log.info("Finding last UMB message available for GenerationRequest: '{}'", generationRequestId);
-
-            Response response = RestAssured.given()
-                    .baseUri(getDatagrepperBaseUri())
-                    .param("delta", "43200") // 12 hours in seconds
-                    .param("topic", "/topic/VirtualTopic.eng.pnc.sbom.complete")
-                    .param("order", "desc")
-                    .get("/raw");
-
-            if (response.body().jsonPath().getInt("count") == 0) {
-                log.debug("No UMB messages found");
-                return false;
-            }
-
-            List<RawMessage> rawMessages = response.body().jsonPath().getList("raw_messages", RawMessage.class);
-
-            OptionalInt indexOpt = IntStream.range(0, rawMessages.size())
-                    .filter(
-                            index -> rawMessages.get(index)
-                                    .getMsg()
-                                    .getSbom()
-                                    .getGenerationRequest()
-                                    .getId()
-                                    .equals(generationRequestId))
-                    .findFirst();
-
-            if (indexOpt.isEmpty()) {
-                log.debug("No UMB messages found for GenerationRequest '{}'", generationRequestId);
-                return false;
-            }
-
-            log.info(
-                    "Message with ID '{}' found for GenerationRequest: '{}'!",
-                    response.body().jsonPath().getString("msg_id"),
-                    generationRequestId);
-
-            atomicResponse.set(response.then().rootPath("raw_messages[" + indexOpt.getAsInt() + "]"));
-
-            return true;
-        });
-
-        consumer.accept(atomicResponse.get());
     }
 
     public Response getRequest(String requestId) {
