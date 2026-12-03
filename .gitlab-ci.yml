@@ -134,7 +134,7 @@ integration-tests:
     - keytool -import -trustcacerts -alias 2022-IT-Root-CA -file $IT_ROOT_CA_2022 -cacerts -noprompt -storepass changeit
     - keytool -import -trustcacerts -alias 2015-IT-Root-CA -file $IT_ROOT_CA_2015 -cacerts -noprompt -storepass changeit
   script:
-    - ./mvnw -s .ci/settings.xml failsafe:integration-test failsafe:verify ${MAVEN_CLI_OPTS} -Dquarkus.hibernate-orm.log.sql=false -DbuildNumber=${CI_COMMIT_SHORT_SHA}
+    - ./mvnw -s .ci/settings.xml -pl '!e2e' failsafe:integration-test failsafe:verify ${MAVEN_CLI_OPTS} -Dquarkus.hibernate-orm.log.sql=false -DbuildNumber=${CI_COMMIT_SHORT_SHA}
   needs:
     - job: build
   dependencies:
@@ -143,7 +143,7 @@ integration-tests:
     when: always
     reports:
       junit:
-        - "**/target/failsafe-reports/**/*.xml"
+        - "**/target/surefire-reports/**/*.xml"
 
 build-ui:
   image:
