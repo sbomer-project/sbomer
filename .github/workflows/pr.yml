@@ -10,13 +10,36 @@ permissions:
   checks: write
 
 jobs:
+  gate:
+    name: "Check trigger permissions"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get User Permission
+        id: checkAccess
+        uses: actions-cool/check-user-permission@v2
+        with:
+          require: write
+          username: ${{ github.triggering_actor }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check User Permission
+        if: steps.checkAccess.outputs.require-result == 'false' && github.triggering_actor != 'renovate[bot]'
+        shell: bash
+        run: |
+          echo "${{ github.triggering_actor }} does not have permissions on this repo."
+          echo "Current permission level is ${{ steps.checkAccess.outputs.user-permission }}"
+          exit 1
+
   build:
     name: "Code"
+    needs: gate
     uses: ./.github/workflows/build-code.yml
     secrets: inherit
 
   build-ui:
     name: "UI"
+    needs: gate
     uses: ./.github/workflows/build-ui.yml
     secrets: inherit
 
