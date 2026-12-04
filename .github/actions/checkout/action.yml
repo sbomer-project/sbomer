@@ -18,22 +18,22 @@ inputs:
 runs:
   using: "composite"
   steps:
-    - name: Get User Permission
-      id: checkAccess
-      uses: actions-cool/check-user-permission@v2
-      with:
-        require: write
-        username: ${{ inputs.triggering-actor }}
-      env:
-        GITHUB_TOKEN: ${{ inputs.github-token }}
-
     - name: Check User Permission
-      if: steps.checkAccess.outputs.require-result == 'false' && inputs.triggering-actor != 'renovate[bot]'
       shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        ACTOR: ${{ inputs.triggering-actor }}
+        REPO: ${{ inputs.repo-full-name }}
       run: |
-        echo "${{ inputs.triggering-actor }} does not have permissions on this repo."
-        echo "Current permission level is ${{ steps.checkAccess.outputs.user-permission }}"
-        exit 1
+        PERM=$(gh api "repos/${REPO}/collaborators/${ACTOR}/permission" \
+          --jq '.permission' 2>/dev/null || echo "none")
+        echo "permission=${PERM}" >> "$GITHUB_OUTPUT"
+        echo "Current permission level is ${PERM}"
+
+        if [[ "$ACTOR" != "renovate[bot]" && ! "$PERM" =~ ^(write|maintain|admin)$ ]]; then
+          echo "${ACTOR} does not have permissions on this repo."
+          exit 1
+        fi
 
     - uses: actions/checkout@v7
       with:
