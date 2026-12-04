@@ -4,6 +4,7 @@
 
 stages:
   - build
+  - test
   - static-analysis
   - deploy
 
@@ -75,7 +76,7 @@ build:
     - keytool -import -trustcacerts -alias 2022-IT-Root-CA -file $IT_ROOT_CA_2022 -cacerts -noprompt -storepass changeit
     - keytool -import -trustcacerts -alias 2015-IT-Root-CA -file $IT_ROOT_CA_2015 -cacerts -noprompt -storepass changeit
   script:
-    - ./mvnw -s .ci/settings.xml verify ${MAVEN_CLI_OPTS} -Dquarkus.hibernate-orm.log.sql=false -DbuildNumber=${CI_COMMIT_SHORT_SHA} jacoco:report sonar:sonar -Dsonar.projectKey=SBOMer
+    - ./mvnw -s .ci/settings.xml verify ${MAVEN_CLI_OPTS} -DskipITs -Dquarkus.hibernate-orm.log.sql=false -DbuildNumber=${CI_COMMIT_SHORT_SHA} jacoco:report sonar:sonar -Dsonar.projectKey=SBOMer
 
   artifacts:
     when: always
@@ -89,6 +90,60 @@ build:
       - e2e/target
       - native/cli/runtime/target
       - native/cli/deployment/target
+
+integration-tests:
+  image:
+    name: registry.access.redhat.com/ubi9@sha256:fd3612ebe7968002122fb8c41df2cf9bd3f9916c573f7248113cdec1d6f4c245
+    entrypoint: [""]
+  stage: test
+  retry: 2
+  cache:
+    key: maven
+    paths:
+      - .m2/repository
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  variables:
+    KUBERNETES_CPU_REQUEST: "2500m"
+    KUBERNETES_CPU_LIMIT: "2500m"
+    KUBERNETES_MEMORY_REQUEST: "5Gi"
+    KUBERNETES_MEMORY_LIMIT: "5Gi"
+    MAVEN_OPTS: >-
+      -Dhttps.protocols=TLSv1.2
+      -Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository
+      -Dorg.slf4j.simpleLogger.showDateTime=true
+      -Djava.awt.headless=true
+      -XX:InitialRAMPercentage=50 -XX:MaxRAMPercentage=50 -XX:+ExitOnOutOfMemoryError -XshowSettings:vm
+    MAVEN_CLI_OPTS: >-
+      --batch-mode
+      --errors
+      --fail-at-end
+      --show-version
+      -DinstallAtEnd=true
+      -DdeployAtEnd=true
+      -Dsurefire.useFile=false
+      -Denforcer.skipRules=bannedRepositories
+      --no-transfer-progress
+  before_script:
+    - dnf -y --noplugins --setopt=install_weak_deps=0 --setopt=tsflags=nodocs upgrade
+    - dnf install -y --setopt=tsflags=nodocs unzip zip
+    - curl -s "https://get.sdkman.io" | bash
+    - echo "sdkman_auto_answer=true" > $HOME/.sdkman/etc/config
+    - source "$HOME/.sdkman/bin/sdkman-init.sh"
+    - sdk install java 17.0.21.1+2-tem
+    - keytool -import -trustcacerts -alias 2022-IT-Root-CA -file $IT_ROOT_CA_2022 -cacerts -noprompt -storepass changeit
+    - keytool -import -trustcacerts -alias 2015-IT-Root-CA -file $IT_ROOT_CA_2015 -cacerts -noprompt -storepass changeit
+  script:
+    - ./mvnw -s .ci/settings.xml -pl '!e2e' failsafe:integration-test failsafe:verify ${MAVEN_CLI_OPTS} -Dquarkus.hibernate-orm.log.sql=false -DbuildNumber=${CI_COMMIT_SHORT_SHA}
+  needs:
+    - job: build
+  dependencies:
+    - build
+  artifacts:
+    when: always
+    reports:
+      junit:
+        - "**/target/surefire-reports/**/*.xml"
 
 build-ui:
   image:
@@ -202,5 +257,6 @@ deploy:
     - job: build-image-generator
     - job: build-image-service
     - job: build-image-ui
+    - job: integration-tests
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
