@@ -43,6 +43,7 @@ import org.jboss.sbomer.service.feature.sbom.k8s.model.SbomGenerationStatus;
 import org.jboss.sbomer.service.feature.sbom.model.Sbom;
 import org.jboss.sbomer.service.feature.sbom.model.SbomGenerationRequest;
 import org.jboss.sbomer.service.test.utils.umb.TestUmbProfile;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -134,6 +135,13 @@ class NotificationServiceTest {
 
     @InjectMock
     AmqpMessageProducer amqpMessageProducer;
+
+    @BeforeEach
+    void setUp() {
+        // UmbState.isActive() requires the 'umb' runtime toggle; the mock returns false unless stubbed
+        Mockito.when(featureFlags.umbEnabled()).thenReturn(true);
+        Mockito.when(featureFlags.isDryRun()).thenReturn(false);
+    }
 
     @Test
     void shouldNotFailWhenNullIsPassed() {

@@ -71,9 +71,12 @@ import lombok.extern.slf4j.Slf4j;
  * Handler for PNC build notifications.
  *
  * @author Marek Goldmann
+ * @deprecated UMB is being decommissioned (SBOMER-503). This code is disabled rather than removed and is active only
+ *             when {@code sbomer.features.umb.enabled} and the {@code umb} runtime toggle are on.
  */
 @ApplicationScoped
 @Slf4j
+@Deprecated(forRemoval = false)
 public class PncNotificationHandler {
 
     @Inject

@@ -43,7 +43,10 @@ import lombok.extern.slf4j.Slf4j;
  * A message producer sending messages to the AMQP channels.
  *
  * @author Marek Goldmann
+ * @deprecated UMB is being decommissioned (SBOMER-503). This code is disabled rather than removed and is active only
+ *             when {@code sbomer.features.umb.enabled} and the {@code umb} runtime toggle are on.
  */
+@Deprecated(forRemoval = false)
 @ApplicationScoped
 @Unremovable
 @Slf4j

@@ -43,9 +43,16 @@ import jakarta.transaction.Transactional.TxType;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
+/**
+ * Handler for Errata tool status change notifications.
+ *
+ * @deprecated UMB is being decommissioned (SBOMER-503). This code is disabled rather than removed and is active only
+ *             when {@code sbomer.features.umb.enabled} and the {@code umb} runtime toggle are on.
+ */
 @Setter
 @ApplicationScoped
 @Slf4j
+@Deprecated(forRemoval = false)
 public class ErrataNotificationHandler {
 
     @Inject

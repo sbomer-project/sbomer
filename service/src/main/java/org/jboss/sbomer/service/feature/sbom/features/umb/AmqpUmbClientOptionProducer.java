@@ -1,6 +1,6 @@
 /*
  * JBoss, Home of Professional Open Source.
- * Copyright 2023 Red Hat, Inc., and individual contributors
+ * Copyright 2023 Red Hat, Inc. and individual contributors
  * as indicated by the @author tags.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -19,27 +19,51 @@ package org.jboss.sbomer.service.feature.sbom.features.umb;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.jboss.sbomer.core.errors.ApplicationException;
+import org.jboss.sbomer.service.feature.sbom.config.features.UmbConfig;
 
 import io.smallrye.common.annotation.Identifier;
 import io.vertx.amqp.AmqpClientOptions;
 import io.vertx.core.net.PfxOptions;
 import jakarta.enterprise.inject.Produces;
+import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
 
 /**
  * @author Marek Goldmann
+ * @deprecated UMB is being decommissioned (SBOMER-503). This code is disabled rather than removed and is active only
+ *             when {@code sbomer.features.umb.enabled} and the {@code umb} runtime toggle are on.
  */
+@Deprecated(forRemoval = false)
 @Singleton
 @Slf4j
 public class AmqpUmbClientOptionProducer {
 
+    /**
+     * Whether the {@link #getClientOptions()} producer method was ever invoked. Used by tests to verify that no AMQP
+     * client options are set up when UMB is statically disabled (AC-005a).
+     */
+    private static final AtomicBoolean INVOKED = new AtomicBoolean(false);
+
+    @Inject
+    UmbConfig umbConfig;
+
     @Produces
     @Identifier("umb")
     public AmqpClientOptions getClientOptions() {
+        INVOKED.set(true);
         log.info("Setting up AMQP client options");
+
+        // Fail-safe: when UMB is statically disabled no channel should ever use these options. If we are invoked
+        // anyway (e.g. a misconfigured channel), never read the keystore environment and return options that are
+        // not used, instead of failing the application startup.
+        if (!umbConfig.isEnabled()) {
+            log.warn("Requested AMQP client options while UMB is statically disabled, returning unused defaults");
+            return new AmqpClientOptions();
+        }
 
         String path = System.getenv("SBOMER_KEYSTORE_PATH");
         String password = System.getenv("SBOMER_KEYSTORE_PASSWORD");
@@ -61,5 +85,14 @@ public class AmqpUmbClientOptionProducer {
                 .setConnectTimeout(30 * 1000)
                 .setReconnectInterval(5L * 1000)
                 .setPfxKeyCertOptions(new PfxOptions().setPath(path).setPassword(password));
+    }
+
+    /**
+     * Whether the {@link #getClientOptions()} producer method was ever invoked. Test helper for AC-005a.
+     *
+     * @return {@code true} if the producer was invoked at least once
+     */
+    public static boolean wasInvoked() {
+        return INVOKED.get();
     }
 }

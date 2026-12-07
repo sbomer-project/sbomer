@@ -34,7 +34,6 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import org.cyclonedx.model.Bom;
-import org.eclipse.microprofile.config.Config;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.hamcrest.CoreMatchers;
 import org.hamcrest.Matchers;
@@ -51,8 +50,6 @@ import org.jboss.sbomer.core.features.sbom.rest.Page;
 import org.jboss.sbomer.core.features.sbom.utils.SbomUtils;
 import org.jboss.sbomer.core.test.TestResources;
 import org.jboss.sbomer.service.feature.FeatureFlags;
-import org.jboss.sbomer.service.feature.sbom.config.features.UmbConfig;
-import org.jboss.sbomer.service.feature.sbom.config.features.UmbConfig.UmbProducerConfig;
 import org.jboss.sbomer.service.feature.sbom.errata.ErrataClient;
 import org.jboss.sbomer.service.feature.sbom.k8s.model.SbomGenerationStatus;
 import org.jboss.sbomer.service.feature.sbom.model.RequestEvent;
@@ -83,10 +80,6 @@ import io.quarkus.test.junit.mockito.InjectSpy;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
-import io.smallrye.config.SmallRyeConfig;
-import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.enterprise.inject.Produces;
-import jakarta.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 
 @QuarkusTest
@@ -94,27 +87,6 @@ import lombok.extern.slf4j.Slf4j;
 @WithTestResource(ErrataWireMock.class)
 @Slf4j
 class RestResourceTest {
-
-    public static class UmbConfigProducer {
-        @Inject
-        Config config;
-
-        @Produces
-        @ApplicationScoped
-        @io.quarkus.test.Mock
-        UmbConfig umbConfig() {
-            UmbConfig umbConfig = config.unwrap(SmallRyeConfig.class).getConfigMapping(UmbConfig.class);
-            UmbConfig umbConfigSpy = Mockito.spy(umbConfig);
-
-            UmbProducerConfig producerConfig = Mockito.mock(UmbProducerConfig.class);
-            Mockito.when(producerConfig.isEnabled()).thenReturn(true);
-
-            Mockito.when(umbConfigSpy.isEnabled()).thenReturn(true);
-            Mockito.when(umbConfigSpy.producer()).thenReturn(producerConfig);
-
-            return umbConfigSpy;
-        }
-    }
 
     @InjectMock
     @RestClient
@@ -631,14 +603,14 @@ class RestResourceTest {
     /**
      * Tests UMB notification resend.
      *
-     * @see UmbConfigProducer above.
-     *
      * @param apiVersion the API version
      * @throws IOException if an error occurs
      */
     @ParameterizedTest
     @EnumSource(TestableApiVersion.class)
     void testUmbNotificationResend(TestableApiVersion apiVersion) throws IOException {
+        // The 'umb' runtime toggle is part of the effective UMB state (UmbState#isActive)
+        Mockito.when(featureFlags.umbEnabled()).thenReturn(true);
         Mockito.when(featureFlags.shouldNotify(GenerationRequestType.BUILD)).thenReturn(true);
 
         Bom bom = SbomUtils.fromString(TestResources.asString("sboms/sbom_with_errata.json"));

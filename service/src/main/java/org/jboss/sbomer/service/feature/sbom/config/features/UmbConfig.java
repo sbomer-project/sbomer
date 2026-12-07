@@ -34,7 +34,12 @@ public interface UmbConfig {
          * Enables the UMB producer feature
          *
          * @return {@code true} if enabled, {@code false} otherwise
+         * @deprecated UMB usage is governed by the single {@code sbomer.features.umb.enabled} switch plus the
+         *             {@code umb} runtime toggle (SBOMER-604). The producer runs whenever UMB is active; this setting
+         *             is kept only for backwards compatibility with existing deployments and is no longer used as a
+         *             gate.
          */
+        @Deprecated(forRemoval = false)
         @WithDefault("false")
         @WithName("enabled")
         boolean isEnabled();

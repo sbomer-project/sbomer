@@ -21,7 +21,7 @@ import java.lang.management.ManagementFactory;
 import java.time.Duration;
 
 import org.eclipse.microprofile.config.ConfigProvider;
-import org.jboss.sbomer.service.feature.sbom.config.features.UmbConfig;
+import org.jboss.sbomer.service.feature.sbom.features.umb.UmbState;
 import org.jboss.sbomer.service.feature.sbom.features.umb.consumer.AmqpMessageConsumer;
 import org.jboss.sbomer.service.feature.sbom.features.umb.producer.AmqpMessageProducer;
 import org.jboss.sbomer.service.feature.sbom.model.Stats;
@@ -50,7 +50,7 @@ public class StatsService {
     SbomService sbomService;
 
     @Inject
-    UmbConfig umbConfig;
+    UmbState umbState;
 
     private long getUptimeMillis() {
         return ManagementFactory.getRuntimeMXBean().getUptime();
@@ -84,7 +84,7 @@ public class StatsService {
 
         Messaging messaging = null;
 
-        if (umbConfig.isEnabled()) {
+        if (umbState.isStaticallyEnabled()) {
             messaging = Messaging.builder()
                     .withPncConsumer(
                             PncConsumer.builder()

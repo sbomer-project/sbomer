@@ -43,10 +43,10 @@ import org.jboss.sbomer.core.features.sbom.enums.RequestEventStatus;
 import org.jboss.sbomer.core.features.sbom.enums.UMBConsumer;
 import org.jboss.sbomer.core.features.sbom.enums.UMBMessageStatus;
 import org.jboss.sbomer.core.features.sbom.utils.ObjectMapperProvider;
-import org.jboss.sbomer.service.feature.sbom.config.features.UmbConfig;
 import org.jboss.sbomer.service.feature.sbom.errata.ErrataMessageHelper;
 import org.jboss.sbomer.service.feature.sbom.errata.event.umb.AdvisoryUmbStatusChangeEvent;
 import org.jboss.sbomer.service.feature.sbom.errata.event.umb.PncBuildUmbStatusChangeEvent;
+import org.jboss.sbomer.service.feature.sbom.features.umb.UmbState;
 import org.jboss.sbomer.service.feature.sbom.model.RequestEvent;
 import org.jboss.sbomer.service.feature.sbom.service.RequestEventRepository;
 
@@ -68,20 +68,23 @@ import lombok.extern.slf4j.Slf4j;
  * A UMB message consumer that utilizes the SmallRye Reactive messaging support with the AMQ connector.
  *
  * @author Marek Goldmann
+ * @deprecated UMB is being decommissioned (SBOMER-503). This code is disabled rather than removed and is active only
+ *             when {@code sbomer.features.umb.enabled} and the {@code umb} runtime toggle are on.
  */
+@Deprecated(forRemoval = false)
 @ApplicationScoped
 @Unremovable
 @Slf4j
 public class AmqpMessageConsumer {
 
     @Inject
-    UmbConfig umbConfig;
+    UmbState umbState;
 
     @Inject
     RequestEventRepository requestEventRepository;
 
     public void init(@Observes StartupEvent ev) {
-        if (!umbConfig.isEnabled()) {
+        if (!umbState.isStaticallyEnabled()) {
             log.info("UMB support is disabled");
             return;
         }
@@ -92,6 +95,10 @@ public class AmqpMessageConsumer {
     @Incoming("errata")
     @Blocking(ordered = false, value = "errata-processor-pool")
     public CompletionStage<Void> processErrata(Message<byte[]> message) {
+        if (isInactive(message)) {
+            return message.ack();
+        }
+
         log.debug("Received new Errata tool status change notification via the AMQP consumer");
 
         // Decode the message bytes to a String
@@ -142,6 +149,10 @@ public class AmqpMessageConsumer {
     @Incoming("builds")
     @Blocking(ordered = false, value = "build-processor-pool")
     public CompletionStage<Void> process(Message<String> message) {
+        if (isInactive(message)) {
+            return message.ack();
+        }
+
         log.debug("Received new PNC build status notification via the AMQP consumer");
         log.debug("Message content: {}", message.getPayload());
 
@@ -184,6 +195,29 @@ public class AmqpMessageConsumer {
 
         // Ack the message
         return ackAndSave(message, requestEvent);
+    }
+
+    /**
+     * Checks the effective UMB state when a message is delivered despite the runtime toggle being off (the {@code umb}
+     * channels are paused when the toggle is off, but a message that was already in flight may still be delivered). In
+     * that case the message is acknowledged and dropped with a warning, including the message id, so that it can be
+     * traced. Acknowledging (rather than rejecting) keeps the broker queue healthy; the message is re-sent by Errata
+     * Tool/PNC on the next status change.
+     *
+     * @param message the delivered message
+     * @return {@code true} if UMB is inactive and the message was handled (logged and acked)
+     */
+    private boolean isInactive(Message<?> message) {
+        if (umbState.isActive()) {
+            return false;
+        }
+
+        log.warn(
+                "Received a UMB message while the UMB integration is inactive (static={}, runtime toggle off), acknowledging and dropping it (id: '{}')",
+                umbState.isStaticallyEnabled(),
+                message.getMetadata(IncomingAmqpMetadata.class).map(m -> m.getId()).orElse("<unknown>"));
+
+        return true;
     }
 
     private void identifyErrataEvent(IncomingAmqpMetadata metadata, ObjectNode event) {

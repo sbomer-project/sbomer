@@ -27,6 +27,9 @@ smallrye:
 mp:
   messaging:
     incoming:
+      # The 'umb' runtime toggle (Unleash, SBOMER_FEATURE_UMB_ENABLED) pauses/resumes these channels at
+      # runtime; see org.jboss.sbomer.service.feature.sbom.features.umb.UmbState. Fully disabling UMB (no
+      # connection, no keystore) is done with sbomer.features.umb.enabled=false and a redeploy.
       errata:
         port: ${UMB_BROKER_PORT}
         # This is useful for dev, for prod correct value is provided with MP_ env variables
@@ -36,6 +39,7 @@ mp:
         enabled: ${sbomer.features.umb.enabled}
         client-options-name: umb
         failure-strategy: reject
+        pausable: true
       builds:
         port: ${UMB_BROKER_PORT}
         # This is useful for dev, for prod correct value is provided with MP_ env variables
@@ -45,6 +49,7 @@ mp:
         enabled: ${sbomer.features.umb.enabled}
         client-options-name: umb
         failure-strategy: reject
+        pausable: true
 
     outgoing:
       finished:
@@ -205,8 +210,14 @@ quarkus:
 sbomer:
   features:
     umb:
-      # Disable UMB feature entirely by default
+      # The single static UMB switch (env: SBOMER_FEATURES_UMB_ENABLED). When false: no AMQP channel is
+      # enabled, no connection, no keystore read, nothing is sent. Changing it requires a redeploy.
+      # The runtime (Unleash) part of the switch is the 'umb' toggle (env: SBOMER_FEATURE_UMB_ENABLED,
+      # default true); see UmbState.
       enabled: false
+      # DEPRECATED: the producer now runs whenever UMB is active; kept for backwards compatibility only.
+      producer:
+        enabled: false
     kerberos:
       enabled: false
       errata:
