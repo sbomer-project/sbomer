@@ -22,6 +22,7 @@ import org.jboss.sbomer.core.test.TestResources;
 import org.jboss.sbomer.service.feature.sbom.atlas.AtlasHandler;
 import org.jboss.sbomer.service.feature.sbom.config.GenerationRequestControllerConfig;
 import org.jboss.sbomer.service.feature.sbom.features.umb.producer.NotificationService;
+import org.jboss.sbomer.service.feature.sbom.features.umb.producer.UmbNotificationExecutor;
 import org.jboss.sbomer.service.feature.sbom.k8s.model.GenerationRequest;
 import org.jboss.sbomer.service.feature.sbom.k8s.model.GenerationRequestBuilder;
 import org.jboss.sbomer.service.feature.sbom.k8s.model.SbomGenerationStatus;
@@ -126,6 +127,7 @@ class BuildControllerTest {
 
         bc.setNotificationService(mock(NotificationService.class));
         bc.setAtlasHandler(mock(AtlasHandler.class));
+        bc.setUmbNotificationExecutor(new UmbNotificationExecutor());
 
         GenerationRequestControllerConfig controllerConfig = Mockito.mock(GenerationRequestControllerConfig.class);
         when(controllerConfig.sbomDir()).thenReturn("/a/dir");

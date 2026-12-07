@@ -25,6 +25,7 @@ import org.jboss.sbomer.core.test.TestResources;
 import org.jboss.sbomer.service.feature.sbom.atlas.AtlasHandler;
 import org.jboss.sbomer.service.feature.sbom.config.GenerationRequestControllerConfig;
 import org.jboss.sbomer.service.feature.sbom.features.umb.producer.NotificationService;
+import org.jboss.sbomer.service.feature.sbom.features.umb.producer.UmbNotificationExecutor;
 import org.jboss.sbomer.service.feature.sbom.k8s.model.GenerationRequest;
 import org.jboss.sbomer.service.feature.sbom.k8s.model.GenerationRequestBuilder;
 import org.jboss.sbomer.service.feature.sbom.k8s.model.SbomGenerationStatus;
@@ -159,6 +160,7 @@ class SyftImageControllerTest {
         SyftImageControllerAlt ctrl = new SyftImageControllerAlt();
         ctrl.setNotificationService(mock(NotificationService.class));
         ctrl.setAtlasHandler(mock(AtlasHandler.class));
+        ctrl.setUmbNotificationExecutor(new UmbNotificationExecutor());
         ctrl.setControllerConfig(controllerConfig);
         ctrl.setSbomRepository(new MockSbomRepository());
 

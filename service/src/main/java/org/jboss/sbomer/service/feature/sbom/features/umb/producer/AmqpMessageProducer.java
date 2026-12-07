@@ -62,6 +62,13 @@ public class AmqpMessageProducer {
     private final AtomicInteger nackedMessages = new AtomicInteger(0);
 
     /**
+     * Total number of messages that were dropped locally, e.g. because the emitter buffer was full (the broker is
+     * unreachable or slow). Dropped messages are counted and logged, never propagated to the caller (SBOMER-604,
+     * NFR-009).
+     */
+    private final AtomicInteger droppedMessages = new AtomicInteger(0);
+
+    /**
      * Total number of produced messages that were ACKed by the broker.
      */
     private final AtomicInteger ackedMessages = new AtomicInteger(0);
@@ -127,18 +134,29 @@ public class AmqpMessageProducer {
                 msg.getSbom().getGenerationRequest().getType(),
                 msg.getSbom().getId());
 
-        emitter.get().send(Message.of(data, () -> {
-            ackedMessages.incrementAndGet();
-            log.debug("Notification for SBOM id '{}' was ACKed", msg.getSbom().getId());
+        try {
+            emitter.get().send(Message.of(data, () -> {
+                ackedMessages.incrementAndGet();
+                log.debug("Notification for SBOM id '{}' was ACKed", msg.getSbom().getId());
 
-            return CompletableFuture.completedFuture(null);
-        }, reason -> {
-            log.error("Notification for SBOM id '{}' was NACKed", msg.getSbom().getId());
-            log.error("Got NACK", reason);
+                return CompletableFuture.completedFuture(null);
+            }, reason -> {
+                log.error("Notification for SBOM id '{}' was NACKed", msg.getSbom().getId());
+                log.error("Got NACK", reason);
 
-            nackedMessages.incrementAndGet();
-            return CompletableFuture.completedFuture(null);
-        }).addMetadata(metadataBuilder.build()));
+                nackedMessages.incrementAndGet();
+                return CompletableFuture.completedFuture(null);
+            }).addMetadata(metadataBuilder.build()));
+        } catch (Exception e) {
+            // The emitter buffer is full (e.g. the broker is unreachable or slow): drop the message instead of
+            // blocking or throwing into the caller
+            droppedMessages.incrementAndGet();
+            log.warn(
+                    "Dropped the notification for SBOM id '{}': the send failed locally ({} dropped in total): {}",
+                    msg.getSbom().getId(),
+                    droppedMessages.get(),
+                    e.getMessage());
+        }
     }
 
     public int getAckedMessages() {
@@ -147,5 +165,9 @@ public class AmqpMessageProducer {
 
     public int getNackedMessages() {
         return nackedMessages.get();
+    }
+
+    public int getDroppedMessages() {
+        return droppedMessages.get();
     }
 }

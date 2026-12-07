@@ -40,6 +40,10 @@ mp:
         client-options-name: umb
         failure-strategy: reject
         pausable: true
+        # Keep retrying the connection forever (UMB may come back); the interval matches
+        # sbomer.features.umb.connection.reconnect-interval
+        reconnect-attempts: -1
+        reconnect-interval: 5000
       builds:
         port: ${UMB_BROKER_PORT}
         # This is useful for dev, for prod correct value is provided with MP_ env variables
@@ -50,6 +54,8 @@ mp:
         client-options-name: umb
         failure-strategy: reject
         pausable: true
+        reconnect-attempts: -1
+        reconnect-interval: 5000
 
     outgoing:
       finished:
@@ -215,6 +221,11 @@ sbomer:
       # The runtime (Unleash) part of the switch is the 'umb' toggle (env: SBOMER_FEATURE_UMB_ENABLED,
       # default true); see UmbState.
       enabled: false
+      # Connection tuning (fail fast, never block generations) and the connection monitor interval.
+      connection:
+        connect-timeout: 5s
+        reconnect-interval: 5s
+      monitor-interval: 15s
       # DEPRECATED: the producer now runs whenever UMB is active; kept for backwards compatibility only.
       producer:
         enabled: false

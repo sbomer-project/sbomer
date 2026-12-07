@@ -19,8 +19,10 @@ package org.jboss.sbomer.service.feature.sbom.features.umb;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.sbomer.core.errors.ApplicationException;
 import org.jboss.sbomer.service.feature.sbom.config.features.UmbConfig;
 
@@ -51,6 +53,22 @@ public class AmqpUmbClientOptionProducer {
     @Inject
     UmbConfig umbConfig;
 
+    /**
+     * Path to the PKCS12 keystore with the UMB client certificate. Set through the SBOMER_KEYSTORE_PATH environment
+     * variable in deployments, or as a system property for local runs.
+     */
+    @Inject
+    @ConfigProperty(name = "SBOMER_KEYSTORE_PATH")
+    Optional<String> keystorePath;
+
+    /**
+     * Password of the PKCS12 keystore. Set through the SBOMER_KEYSTORE_PASSWORD environment variable in deployments, or
+     * as a system property for local runs.
+     */
+    @Inject
+    @ConfigProperty(name = "SBOMER_KEYSTORE_PASSWORD")
+    Optional<String> keystorePassword;
+
     @Produces
     @Identifier("umb")
     public AmqpClientOptions getClientOptions() {
@@ -65,8 +83,8 @@ public class AmqpUmbClientOptionProducer {
             return new AmqpClientOptions();
         }
 
-        String path = System.getenv("SBOMER_KEYSTORE_PATH");
-        String password = System.getenv("SBOMER_KEYSTORE_PASSWORD");
+        String path = keystorePath.orElse(System.getenv("SBOMER_KEYSTORE_PATH"));
+        String password = keystorePassword.orElse(System.getenv("SBOMER_KEYSTORE_PASSWORD"));
 
         if (path == null || password == null) {
             throw new ApplicationException(
@@ -81,9 +99,17 @@ public class AmqpUmbClientOptionProducer {
 
         log.debug("Using '{}' keystore to read certificates to connect to AMQP broker", path);
 
+        int connectTimeout = (int) umbConfig.connection().connectTimeout().toMillis();
+        long reconnectInterval = umbConfig.connection().reconnectInterval().toMillis();
+
+        log.debug(
+                "Connecting to the UMB AMQP broker with a connect timeout of {}ms and a reconnect interval of {}ms",
+                connectTimeout,
+                reconnectInterval);
+
         return new AmqpClientOptions().setSsl(true)
-                .setConnectTimeout(30 * 1000)
-                .setReconnectInterval(5L * 1000)
+                .setConnectTimeout(connectTimeout)
+                .setReconnectInterval(reconnectInterval)
                 .setPfxKeyCertOptions(new PfxOptions().setPath(path).setPassword(password));
     }
 

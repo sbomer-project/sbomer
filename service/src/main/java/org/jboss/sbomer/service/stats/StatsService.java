@@ -103,6 +103,7 @@ public class StatsService {
                             Producer.builder()
                                     .withAcked(messageProducer.getAckedMessages())
                                     .withNacked(messageProducer.getNackedMessages())
+                                    .withDropped(messageProducer.getDroppedMessages())
                                     .build())
                     .build();
         }

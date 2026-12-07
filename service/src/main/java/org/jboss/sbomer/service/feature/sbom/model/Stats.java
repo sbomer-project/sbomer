@@ -58,6 +58,7 @@ public class Stats {
     public static class Producer {
         long nacked;
         long acked;
+        long dropped;
     }
 
     @Data
