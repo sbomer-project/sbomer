@@ -32,30 +32,32 @@ import org.junit.jupiter.api.Test;
 
 import io.smallrye.reactive.messaging.health.HealthReport;
 import io.smallrye.reactive.messaging.health.HealthReport.ChannelInfo;
-import io.smallrye.reactive.messaging.providers.extension.HealthCenter;
+import io.smallrye.reactive.messaging.health.HealthReporter;
+import jakarta.enterprise.inject.Instance;
 
 class UmbConnectionMonitorTest {
 
     UmbConfig umbConfig;
-    HealthCenter healthCenter;
+    @SuppressWarnings("unchecked")
+    Instance<HealthReporter> reporters = mock(Instance.class);
+    HealthReporter reporter = mock(HealthReporter.class);
 
     UmbConnectionMonitor monitor;
 
     @BeforeEach
     void setUp() {
         umbConfig = mock(UmbConfig.class);
-        healthCenter = mock(HealthCenter.class);
 
         monitor = new UmbConnectionMonitor();
         monitor.umbConfig = umbConfig;
-        monitor.healthCenter = healthCenter;
+        monitor.reporters = reporters;
 
         when(umbConfig.isEnabled()).thenReturn(true);
-        when(healthCenter.isInitialized()).thenReturn(true);
+        when(reporters.stream()).thenAnswer(inv -> List.of((HealthReporter) reporter).stream());
     }
 
     private void readiness(ChannelInfo... channels) {
-        when(healthCenter.getReadiness()).thenReturn(new HealthReport(List.of(channels)));
+        when(reporter.getReadiness()).thenReturn(new HealthReport(List.of(channels)));
     }
 
     @Test
@@ -123,12 +125,4 @@ class UmbConnectionMonitorTest {
         assertEquals(State.DISABLED, monitor.getState());
     }
 
-    @Test
-    void testNotInitializedIsIgnored() {
-        when(healthCenter.isInitialized()).thenReturn(false);
-
-        monitor.check();
-
-        assertEquals(State.DISABLED, monitor.getState());
-    }
 }

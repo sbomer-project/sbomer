@@ -67,6 +67,19 @@ mp:
         client-options-name: umb
 
 quarkus:
+  messaging:
+    # The UMB channels' health must never fail liveness or readiness: an unreachable or hanging broker
+    # must not restart the pod or drop it from the Service endpoints, because generations work without
+    # UMB (SBOMER-604, FR-6.2). The broker state is reported through logs (UmbConnectionMonitor) and
+    # stats instead. This is build-time configuration.
+    health:
+      errata:
+        enabled: false
+      builds:
+        enabled: false
+      finished:
+        enabled: false
+
   application:
     version: ${buildNumber}
 

@@ -26,8 +26,10 @@ import org.jboss.sbomer.service.feature.sbom.config.features.UmbConfig;
 import io.quarkus.arc.Unremovable;
 import io.quarkus.scheduler.Scheduled;
 import io.smallrye.reactive.messaging.health.HealthReport;
-import io.smallrye.reactive.messaging.providers.extension.HealthCenter;
+import io.smallrye.reactive.messaging.health.HealthReporter;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Any;
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -36,6 +38,11 @@ import lombok.extern.slf4j.Slf4j;
  * Monitors the health of the UMB AMQP channels and logs <b>transitions only</b>: a single line when the connection is
  * lost and a single line when it is re-established (SBOMER-604, NFR-007/NFR-008). Polling the SmallRye Reactive
  * Messaging health state on a schedule gives rate-limiting for free, no matter how often the connection flaps.
+ *
+ * <p>
+ * The {@link HealthReporter} beans are queried directly instead of the {@code HealthCenter}, because the Quarkus
+ * {@code quarkus.messaging.health.*} filter (which removes the UMB channels from the health endpoints, so that a dead
+ * broker cannot fail probes) also filters the HealthCenter's aggregated reports.
  *
  * <p>
  * The messages include an explicit ISO-8601 instant, because the console log format contains no date.
@@ -69,8 +76,10 @@ public class UmbConnectionMonitor {
     @Inject
     UmbConfig umbConfig;
 
+    // @Any: the connectors are qualified with their connector literal, a default lookup would find none of them
     @Inject
-    HealthCenter healthCenter;
+    @Any
+    Instance<HealthReporter> reporters;
 
     /**
      * The current connection state.
@@ -93,15 +102,8 @@ public class UmbConnectionMonitor {
             return;
         }
 
-        if (!healthCenter.isInitialized()) {
-            // Messaging is not up yet, nothing to report
-            return;
-        }
-
-        HealthReport readiness = healthCenter.getReadiness();
-
-        List<HealthReport.ChannelInfo> umbChannels = readiness.getChannels()
-                .stream()
+        List<HealthReport.ChannelInfo> umbChannels = reporters.stream()
+                .flatMap(reporter -> reporter.getReadiness().getChannels().stream())
                 .filter(channel -> UMB_CHANNELS.contains(channel.getChannel()))
                 .toList();
 
