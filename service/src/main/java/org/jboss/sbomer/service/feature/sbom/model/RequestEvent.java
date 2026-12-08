@@ -98,6 +98,23 @@ public class RequestEvent extends PanacheEntityBase {
     // The request config type (type of concrete classes of org.jboss.sbomer.core.config.request.RequestConfig)
     public static final String REQUEST_CONFIG_TYPE = "type";
 
+    // Chaining of release manifests after build manifests (SBOMER-605, FR-2.2): the keys live in the event JSON
+    public static final String EVENT_KEY_CHAIN_RELEASE = "chain_release";
+    public static final String EVENT_KEY_CHAIN_RELEASE_REASON = "chain_release_reason";
+    public static final String EVENT_KEY_CHAIN_RELEASE_CHILD = "chain_release_child";
+    public static final String EVENT_KEY_CHAIN_ORIGIN = "origin";
+    public static final String EVENT_KEY_CHAIN_FROM = "chained_from";
+
+    public static final String CHAIN_RELEASE_PENDING = "pending";
+    public static final String CHAIN_RELEASE_TRIGGERED = "triggered";
+    public static final String CHAIN_RELEASE_SKIPPED = "skipped";
+
+    public static final String CHAIN_RELEASE_ORIGIN = "chained-release";
+    public static final String CHAIN_RELEASE_REASON_NO_PRIOR_BUILDS = "no-prior-build-manifests";
+    public static final String CHAIN_RELEASE_REASON_FORCE_BUILD = "force-build";
+    public static final String CHAIN_RELEASE_SKIP_BUILD_FAILED = "release manifests not generated because build manifest generation failed";
+    public static final String CHAIN_RELEASE_SKIP_NO_LONGER_SHIPPED_LIVE = "release manifests not generated because the advisory is no longer SHIPPED_LIVE";
+
     @Id
     @Column(nullable = false, updatable = false)
     private String id;

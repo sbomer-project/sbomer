@@ -22,6 +22,8 @@ import static org.jboss.sbomer.core.features.sbom.utils.MDCUtils.MDC_TRACEPARENT
 import static org.jboss.sbomer.core.features.sbom.utils.MDCUtils.MDC_TRACE_ID_KEY;
 import static org.jboss.sbomer.service.feature.sbom.errata.event.EventNotificationFiringUtil.notifyAdvisoryRelease;
 import static org.jboss.sbomer.service.feature.sbom.errata.event.EventNotificationFiringUtil.notifyRequestEventStatusUpdate;
+import static org.jboss.sbomer.service.feature.sbom.model.RequestEvent.CHAIN_RELEASE_REASON_FORCE_BUILD;
+import static org.jboss.sbomer.service.feature.sbom.model.RequestEvent.CHAIN_RELEASE_REASON_NO_PRIOR_BUILDS;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -196,6 +198,41 @@ public class AdvisoryService {
         requestEventRepository.updateRequestEvent(requestEvent, status, Map.of(), reason);
     }
 
+    /**
+     * Marks the request event with the intent to chain release manifests once the build manifests created now finish
+     * successfully (SBOMer-605, FR-2.2). Called only when the advisory is SHIPPED_LIVE and we are creating build
+     * manifests, i.e. no successful build manifests exist yet or {@code forceBuild} was requested.
+     */
+    @Transactional(value = TxType.REQUIRES_NEW)
+    protected void markReleaseChainIfShippedLive(RequestEvent requestEvent, Details details, Errata erratum) {
+        if (!ErrataStatus.SHIPPED_LIVE.equals(details.getStatus())) {
+            // QE (or anything else): build manifests only, no chaining
+            return;
+        }
+
+        String reason = CHAIN_RELEASE_REASON_NO_PRIOR_BUILDS;
+        if (requestEvent.getRequestConfig() instanceof ErrataAdvisoryRequestConfig advisoryConfig
+                && advisoryConfig.isForceBuild()) {
+            reason = CHAIN_RELEASE_REASON_FORCE_BUILD;
+        }
+
+        log.info(
+                "Advisory '{}'({}) is SHIPPED_LIVE and build manifests are being generated ({}), release manifests will follow once they succeed",
+                details.getFulladvisory(),
+                details.getId(),
+                reason);
+
+        requestEventRepository.updateRequestEvent(
+                requestEvent,
+                null,
+                Map.of(
+                        RequestEvent.EVENT_KEY_CHAIN_RELEASE,
+                        RequestEvent.CHAIN_RELEASE_PENDING,
+                        RequestEvent.EVENT_KEY_CHAIN_RELEASE_REASON,
+                        reason),
+                null);
+    }
+
     // FIXME: 'Optional.get()' without 'isPresent()' check
     private Collection<SbomGenerationRequest> handleTextOnlyAdvisory(RequestEvent requestEvent, Errata erratum) {
 
@@ -331,6 +368,7 @@ public class AdvisoryService {
             }
 
             if (successfulRequestRecord == null) {
+                markReleaseChainIfShippedLive(requestEvent, erratum.getDetails().get(), erratum);
                 List<RequestConfig> requestConfigsWithinNotes = parseRequestConfigsFromJsonNotes(
                         notes,
                         requestEvent,
@@ -491,6 +529,7 @@ public class AdvisoryService {
             log.debug("Successful request records found: {}", successfulRequestRecord);
 
             if (successfulRequestRecord == null) {
+                markReleaseChainIfShippedLive(requestEvent, details, erratum);
                 return createBuildManifestsForDockerBuilds(requestEvent, buildDetails);
             } else {
                 return createReleaseManifestsForBuildsOfType(
@@ -502,6 +541,7 @@ public class AdvisoryService {
 
         } else if (details.getContentTypes().contains("rpm") || details.getContentTypes().contains("module")) {
             if (successfulRequestRecord == null) {
+                markReleaseChainIfShippedLive(requestEvent, details, erratum);
                 ErrataProduct product = errataClient.getProduct(details.getProduct().getShortName());
                 return createBuildManifestsForRPMBuilds(requestEvent, details, product, buildDetails);
             } else {
