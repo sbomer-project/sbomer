@@ -289,6 +289,15 @@ sbomer:
       # The interval on which the scheduler will run.
       sync-interval: 15s
 
+    # The PNC deliverable analysis poller (SBOMER-604): completes analyses SBOMer started without
+    # relying on UMB messages. Only the leader instance polls.
+    analysis-poller:
+      enabled: true
+      interval: 30s
+      # How long an analysis may stay pending before it is failed as expired
+      timeout: 4h
+      batch-size: 50
+
   leader:
     # Duration in seconds that non-leaders will wait before trying to acquire leadership if no renewal occurs.
     lease-duration: 30

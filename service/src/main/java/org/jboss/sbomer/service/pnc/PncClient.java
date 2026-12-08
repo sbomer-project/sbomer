@@ -81,6 +81,15 @@ public interface PncClient {
     @BeforeRetry(RetryLogger.class)
     DeliverableAnalyzerOperation getDeliverableAnalyzerOperation(@PathParam("id") String operationId);
 
+    /**
+     * Same as {@link #getDeliverableAnalyzerOperation(String)}, but without retries: used by the deliverable analysis
+     * poller, which runs frequently and re-checks pending operations on every cycle anyway. Retrying here could make a
+     * single poll cycle run far longer than the poll interval (SBOMER-604, NFR-005).
+     */
+    @GET
+    @Path("/operations/deliverable-analyzer/{id}")
+    DeliverableAnalyzerOperation getDeliverableAnalyzerOperationOnce(@PathParam("id") String operationId);
+
     @ClientExceptionMapper
     @Blocking
     static RuntimeException toException(Response response) {
