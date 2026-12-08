@@ -237,6 +237,22 @@ sbomer:
             cpu: "1000m"
             memory: "1400Mi"
 
+    brew-rpm:
+      tekton:
+        # Applied only to TaskRuns scanning a package matching Constants.HEAVY_CBOM_NVR_PREFIX (the kernel) for
+        # cryptographic assets. Every other TaskRun keeps the sizing coming from the Tekton Task definition.
+        heavy-cbom:
+          # Has to be longer than Constants.HEAVY_CBOM_TIMEOUT, so that a CBOM scan running out of time is
+          # reported by the generator instead of the whole TaskRun being killed by Tekton.
+          timeout: "13h"
+          resources:
+            requests:
+              cpu: "4"
+              memory: "8Gi"
+            limits:
+              cpu: "16"
+              memory: "16Gi"
+
   service:
     generation-scheduler:
       # Defines how many requests can be handled concurrently within the namespace

@@ -747,7 +747,19 @@ public class AdvisoryService {
                         .withBrewBuildNVR(item.getNvr());
 
                 if (cbomEnabled) {
-                    configBuilder.withCbom(true).withCbomTimeout(Constants.DEFAULT_CBOM_TIMEOUT);
+                    // Packages such as the kernel take hours to scan, give them a longer timeout. The matching
+                    // TaskRun is scheduled with dedicated compute resources as well, see
+                    // TaskRunBrewRPMGenerateDependentResource.
+                    if (item.getNvr().startsWith(Constants.HEAVY_CBOM_NVR_PREFIX)) {
+                        log.debug(
+                                "Using the extended CBOM timeout '{}' for NVR: '{}'",
+                                Constants.HEAVY_CBOM_TIMEOUT,
+                                item.getNvr());
+
+                        configBuilder.withCbom(true).withCbomTimeout(Constants.HEAVY_CBOM_TIMEOUT);
+                    } else {
+                        configBuilder.withCbom(true).withCbomTimeout(Constants.DEFAULT_CBOM_TIMEOUT);
+                    }
                 }
 
                 BrewRPMConfig config = configBuilder.build();

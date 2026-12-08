@@ -86,6 +86,19 @@ public class Constants {
 
     public static final String DEFAULT_CBOM_TIMEOUT = "4h";
 
+    /**
+     * NVR prefix of the packages whose CBOM scan does not fit in the default pod size and timeout. Such builds are
+     * scheduled with {@link #HEAVY_CBOM_TIMEOUT} and with the dedicated compute resources configured under
+     * {@code sbomer.generator.brew-rpm.tekton.heavy-cbom.resources}.
+     */
+    public static final String HEAVY_CBOM_NVR_PREFIX = "kernel";
+
+    /**
+     * CBOM scan timeout used for builds matching {@link #HEAVY_CBOM_NVR_PREFIX}. Must stay below the TaskRun timeout
+     * configured in {@code sbomer.generator.brew-rpm.tekton.heavy-cbom.timeout}.
+     */
+    public static final String HEAVY_CBOM_TIMEOUT = "12h";
+
     public static final String DISTRIBUTION = "Red Hat distribution";
     public static final String PUBLISHER = "Red Hat";
     public static final String SUPPLIER_NAME = "Red Hat";

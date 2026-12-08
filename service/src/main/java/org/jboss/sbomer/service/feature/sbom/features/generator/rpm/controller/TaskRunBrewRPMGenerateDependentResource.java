@@ -24,6 +24,7 @@ import java.util.Map;
 
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.sbomer.core.errors.ApplicationException;
+import org.jboss.sbomer.core.features.sbom.Constants;
 import org.jboss.sbomer.core.features.sbom.config.BrewRPMConfig;
 import org.jboss.sbomer.core.features.sbom.enums.GenerationRequestType;
 import org.jboss.sbomer.core.features.sbom.utils.MDCUtils;
@@ -34,6 +35,9 @@ import org.jboss.sbomer.service.feature.sbom.k8s.resources.Labels;
 import io.fabric8.kubernetes.api.model.Duration;
 import io.fabric8.kubernetes.api.model.OwnerReferenceBuilder;
 import io.fabric8.kubernetes.api.model.PersistentVolumeClaimVolumeSourceBuilder;
+import io.fabric8.kubernetes.api.model.Quantity;
+import io.fabric8.kubernetes.api.model.ResourceRequirements;
+import io.fabric8.kubernetes.api.model.ResourceRequirementsBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.tekton.v1beta1.Param;
 import io.fabric8.tekton.v1beta1.ParamBuilder;
@@ -67,8 +71,35 @@ public class TaskRunBrewRPMGenerateDependentResource
     public static final String TASK_SUFFIX = "-generator-brew-rpm";
     public static final String SA_SUFFIX = "-sa";
 
+    /**
+     * Timeout of the TaskRun for every build except the ones needing a heavy CBOM scan.
+     */
+    public static final String DEFAULT_TIMEOUT = "6h";
+
     @ConfigProperty(name = "SBOMER_RELEASE", defaultValue = "sbomer")
     protected String release;
+
+    /**
+     * Timeout of the TaskRun for builds needing a heavy CBOM scan. Needs to be longer than
+     * {@link Constants#HEAVY_CBOM_TIMEOUT} so that the generator can report the CBOM timeout itself instead of being
+     * killed by Tekton.
+     */
+    @ConfigProperty(name = "sbomer.generator.brew-rpm.tekton.heavy-cbom.timeout", defaultValue = "13h")
+    String heavyCbomTimeout;
+
+    @ConfigProperty(name = "sbomer.generator.brew-rpm.tekton.heavy-cbom.resources.requests.cpu", defaultValue = "4")
+    String heavyCbomCpuRequest;
+
+    @ConfigProperty(
+            name = "sbomer.generator.brew-rpm.tekton.heavy-cbom.resources.requests.memory",
+            defaultValue = "8Gi")
+    String heavyCbomMemoryRequest;
+
+    @ConfigProperty(name = "sbomer.generator.brew-rpm.tekton.heavy-cbom.resources.limits.cpu", defaultValue = "16")
+    String heavyCbomCpuLimit;
+
+    @ConfigProperty(name = "sbomer.generator.brew-rpm.tekton.heavy-cbom.resources.limits.memory", defaultValue = "16Gi")
+    String heavyCbomMemoryLimit;
 
     @Inject
     KubernetesClient client;
@@ -99,15 +130,15 @@ public class TaskRunBrewRPMGenerateDependentResource
         labels.put(Labels.LABEL_OTEL_SPAN_ID, generationRequest.getSpanId());
         labels.put(Labels.LABEL_OTEL_TRACEPARENT, generationRequest.getTraceParent());
 
-        Duration timeout;
-
-        try {
-            timeout = Duration.parse("6h");
-        } catch (ParseException e) {
-            throw new ApplicationException("Cannot set timeout", e);
-        }
-
         BrewRPMConfig config = generationRequest.getConfig(BrewRPMConfig.class);
+
+        // Scanning packages such as the kernel for cryptographic assets takes hours and a lot of memory, these
+        // builds get a bigger pod and a longer timeout instead of the defaults.
+        boolean heavyCbom = Boolean.TRUE.equals(config.getCbom()) && config.getBrewBuildNVR() != null
+                && config.getBrewBuildNVR().startsWith(Constants.HEAVY_CBOM_NVR_PREFIX);
+
+        Duration timeout = parseTimeout(heavyCbom ? heavyCbomTimeout : DEFAULT_TIMEOUT);
+
         Map<String, String> annotations = Map.of(
                 ANNOTATION_ADVISORY_ID,
                 String.valueOf(config.getAdvisoryId()),
@@ -140,7 +171,7 @@ public class TaskRunBrewRPMGenerateDependentResource
             }
         }
 
-        return new TaskRunBuilder().withNewMetadata()
+        TaskRun taskRun = new TaskRunBuilder().withNewMetadata()
                 .withNamespace(generationRequest.getMetadata().getNamespace())
                 .withAnnotations(annotations)
                 .withLabels(labels)
@@ -167,5 +198,44 @@ public class TaskRunBrewRPMGenerateDependentResource
                                 .build())
                 .endSpec()
                 .build();
+
+        if (heavyCbom) {
+            ResourceRequirements computeResources = heavyCbomComputeResources();
+
+            log.info(
+                    "Assigning dedicated compute resources {} and timeout '{}' to the CBOM scan of NVR '{}'",
+                    computeResources,
+                    heavyCbomTimeout,
+                    config.getBrewBuildNVR());
+
+            taskRun.getSpec().setComputeResources(computeResources);
+        }
+
+        return taskRun;
+    }
+
+    /**
+     * Compute resources assigned to TaskRuns running a heavy CBOM scan.
+     *
+     * @return the configured requests and limits
+     */
+    private ResourceRequirements heavyCbomComputeResources() {
+        return new ResourceRequirementsBuilder().withRequests(
+                Map.of("cpu", Quantity.parse(heavyCbomCpuRequest), "memory", Quantity.parse(heavyCbomMemoryRequest)))
+                .withLimits(
+                        Map.of(
+                                "cpu",
+                                Quantity.parse(heavyCbomCpuLimit),
+                                "memory",
+                                Quantity.parse(heavyCbomMemoryLimit)))
+                .build();
+    }
+
+    private Duration parseTimeout(String timeout) {
+        try {
+            return Duration.parse(timeout);
+        } catch (ParseException e) {
+            throw new ApplicationException("Cannot set timeout to '{}'", timeout, e);
+        }
     }
 }
