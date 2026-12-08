@@ -25,11 +25,13 @@ import java.util.concurrent.TimeUnit;
 
 import org.awaitility.Awaitility;
 import org.jboss.sbomer.service.feature.FeatureFlags;
+import org.jboss.sbomer.service.feature.sbom.features.umb.consumer.PncNotificationHandler;
 import org.jboss.sbomer.service.test.utils.umb.TestUmbProfile;
 import org.junit.jupiter.api.Test;
 
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
+import io.quarkus.test.junit.mockito.InjectSpy;
 import io.smallrye.reactive.messaging.ChannelRegistry;
 import io.smallrye.reactive.messaging.PausableChannel;
 import io.vertx.mutiny.core.eventbus.EventBus;
@@ -51,6 +53,9 @@ class UmbChannelPauseIT {
     @Inject
     EventBus bus;
 
+    @InjectSpy
+    PncNotificationHandler handler;
+
     @Test
     void testToggleOffPausesAndToggleOnResumesChannels() {
         PausableChannel errata = channelRegistry.getPausable("errata");
@@ -70,4 +75,11 @@ class UmbChannelPauseIT {
         Awaitility.await().atMost(10, TimeUnit.SECONDS).until(() -> !errata.isPaused());
         Awaitility.await().atMost(10, TimeUnit.SECONDS).until(() -> !builds.isPaused());
     }
+
+    // NOTE on delivery-level coverage: publishing the toggle-change event only pauses the channels;
+    // UmbState#isActive() re-reads the Unleash state on every message, which cannot be flipped in tests
+    // (the Unleash extension is inactive and always returns the config default). The delivery-level
+    // guarantee -- nothing is processed while the runtime toggle is off -- is therefore covered by
+    // UmbRuntimeToggleOffIT, which starts with SBOMER_FEATURE_UMB_ENABLED=false. Pausing alone does not
+    // stop messages already requested by the subscriber (D-017); the consumer gate catches those.
 }

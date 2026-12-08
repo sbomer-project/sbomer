@@ -33,7 +33,9 @@ public interface UmbConfig {
 
     /**
      * Connection tuning for the UMB AMQP client. A missing, refusing or hanging broker must fail fast and never block
-     * generations (SBOMER-604, NFR-002/NFR-003).
+     * generations (SBOMER-604, NFR-002/NFR-003). Reconnection itself is governed by the
+     * {@code mp.messaging.*.reconnect-attempts} / {@code reconnect-interval} channel attributes, not by the Vert.x
+     * client options.
      */
     interface UmbConnectionConfig {
         /**
@@ -44,15 +46,6 @@ public interface UmbConfig {
         @WithDefault("5s")
         @WithName("connect-timeout")
         Duration connectTimeout();
-
-        /**
-         * How long the AMQP client waits between reconnect attempts.
-         *
-         * @return the reconnect interval
-         */
-        @WithDefault("5s")
-        @WithName("reconnect-interval")
-        Duration reconnectInterval();
     }
 
     interface UmbProducerConfig {

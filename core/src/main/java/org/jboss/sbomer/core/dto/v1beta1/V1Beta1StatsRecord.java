@@ -40,7 +40,11 @@ public record V1Beta1StatsRecord(V1Beta1StatsMessagingRecord messaging, V1Beta1S
     }
 
     public record V1Beta1StatsMessagingRecord(V1Beta1StatsMessagingPncConsumerRecord pncConsumer,
-            V1Beta1StatsMessagingErrataConsumerRecord errataConsumer, V1Beta1StatsMessagingProducerRecord producer) {
+            V1Beta1StatsMessagingErrataConsumerRecord errataConsumer, V1Beta1StatsMessagingProducerRecord producer,
+            V1Beta1StatsConnectionRecord connection) {
+    }
+
+    public record V1Beta1StatsConnectionRecord(String state, Instant since) {
     }
 
     public record V1Beta1StatsMessagingPncConsumerRecord(long received, long processed, long skipped,

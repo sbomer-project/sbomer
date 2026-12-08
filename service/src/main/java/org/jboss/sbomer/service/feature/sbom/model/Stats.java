@@ -86,6 +86,21 @@ public class Stats {
         PncConsumer pncConsumer;
         ErrataConsumer errataConsumer;
         Producer producer;
+        /**
+         * The UMB connection state, as observed by the connection monitor.
+         */
+        Connection connection;
+    }
+
+    /**
+     * The UMB connection state. {@code state} is connected, disconnected or disabled; {@code since} is when the state
+     * was entered.
+     */
+    @Data
+    @Builder(setterPrefix = "with")
+    public static class Connection {
+        String state;
+        Instant since;
     }
 
     @Data

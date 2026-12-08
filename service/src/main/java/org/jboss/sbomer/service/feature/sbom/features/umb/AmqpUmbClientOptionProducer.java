@@ -100,16 +100,13 @@ public class AmqpUmbClientOptionProducer {
         log.debug("Using '{}' keystore to read certificates to connect to AMQP broker", path);
 
         int connectTimeout = (int) umbConfig.connection().connectTimeout().toMillis();
-        long reconnectInterval = umbConfig.connection().reconnectInterval().toMillis();
 
-        log.debug(
-                "Connecting to the UMB AMQP broker with a connect timeout of {}ms and a reconnect interval of {}ms",
-                connectTimeout,
-                reconnectInterval);
+        log.debug("Connecting to the UMB AMQP broker with a connect timeout of {}ms", connectTimeout);
 
+        // Reconnection is handled by the SmallRye AMQP connector (mp.messaging.*.reconnect-attempts /
+        // reconnect-interval channel attributes), not by the Vert.x client options
         return new AmqpClientOptions().setSsl(true)
                 .setConnectTimeout(connectTimeout)
-                .setReconnectInterval(reconnectInterval)
                 .setPfxKeyCertOptions(new PfxOptions().setPath(path).setPassword(password));
     }
 

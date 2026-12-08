@@ -198,11 +198,18 @@ public class AmqpMessageConsumer {
     }
 
     /**
-     * Checks the effective UMB state when a message is delivered despite the runtime toggle being off (the {@code umb}
-     * channels are paused when the toggle is off, but a message that was already in flight may still be delivered). In
-     * that case the message is acknowledged and dropped with a warning, including the message id, so that it can be
-     * traced. Acknowledging (rather than rejecting) keeps the broker queue healthy; the message is re-sent by Errata
-     * Tool/PNC on the next status change.
+     * Checks the effective UMB state when a message is delivered despite the runtime toggle being off (pausing the
+     * {@code umb} channels stops new demand, but messages already requested by the subscriber can still be delivered).
+     * In that case the message is acknowledged and dropped with a warning, including the message id, so that it can be
+     * traced.
+     *
+     * <p>
+     * <b>Note:</b> acknowledging removes the message from the broker queue, so up to one prefetch window of messages is
+     * lost each time the runtime toggle is turned off. This is accepted (D-017): turning UMB off is a one-way cut-over
+     * decision (D-014), the sources re-publish on the next status change, and the alternative (releasing messages back
+     * with the current {@code reject} failure strategy) is not available without changing the failure semantics for
+     * genuinely broken messages. Fully stopping consumption without any loss requires
+     * {@code sbomer.features.umb.enabled=false} and a redeploy.
      *
      * @param message the delivered message
      * @return {@code true} if UMB is inactive and the message was handled (logged and acked)

@@ -369,11 +369,15 @@ public class FeatureFlags implements UnleashSubscriber {
                 TOGGLE_BREW_RPM_CBOM,
                 TOGGLE_GENERIC_COMPONENT_PURL_VERSION_REGEX)) {
             FeatureToggle toggle = toggleResponse.getToggleCollection().getToggle(toggleName);
-            Boolean previousValue = toggleValues.put(toggleName, toggle.isEnabled());
 
-            if (previousValue == null || previousValue != toggle.isEnabled()) {
-                log.info("Feature toggle {} was just {}", toggleName, toggle.isEnabled() ? "enabled" : "disabled");
-                bus.publish(EVENT_NAME, Map.of(toggleName, toggle.isEnabled()));
+            // A toggle that does not exist (yet) on the Unleash server resolves to null; treat it as
+            // disabled rather than failing the whole update loop
+            boolean enabled = toggle != null && toggle.isEnabled();
+            Boolean previousValue = toggleValues.put(toggleName, enabled);
+
+            if (previousValue == null || previousValue != enabled) {
+                log.info("Feature toggle {} was just {}", toggleName, enabled ? "enabled" : "disabled");
+                bus.publish(EVENT_NAME, Map.of(toggleName, enabled));
             }
         }
 

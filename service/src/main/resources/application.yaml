@@ -40,10 +40,12 @@ mp:
         client-options-name: umb
         failure-strategy: reject
         pausable: true
-        # Keep retrying the connection forever (UMB may come back); the interval matches
-        # sbomer.features.umb.connection.reconnect-interval
-        reconnect-attempts: -1
-        reconnect-interval: 5000
+        # Keep retrying the connection (UMB may come back). NOTE: -1 does NOT mean "infinite" here --
+        # the first failure would end the retry chain -- so use the maximum attempt count. The interval
+        # is the maximum backoff, in SECONDS. These channel attributes govern reconnection; the Vert.x
+        # client options in AmqpUmbClientOptionProducer do not.
+        reconnect-attempts: 2147483647
+        reconnect-interval: 30
       builds:
         port: ${UMB_BROKER_PORT}
         # This is useful for dev, for prod correct value is provided with MP_ env variables
@@ -54,8 +56,8 @@ mp:
         client-options-name: umb
         failure-strategy: reject
         pausable: true
-        reconnect-attempts: -1
-        reconnect-interval: 5000
+        reconnect-attempts: 2147483647
+        reconnect-interval: 30
 
     outgoing:
       finished:
@@ -65,6 +67,8 @@ mp:
         connector: smallrye-amqp
         enabled: ${sbomer.features.umb.enabled}
         client-options-name: umb
+        reconnect-attempts: 2147483647
+        reconnect-interval: 30
 
 quarkus:
   messaging:
@@ -235,9 +239,10 @@ sbomer:
       # default true); see UmbState.
       enabled: false
       # Connection tuning (fail fast, never block generations) and the connection monitor interval.
+      # Reconnection itself is governed by the mp.messaging channel attributes (reconnect-attempts /
+      # reconnect-interval), not by the Vert.x client options.
       connection:
         connect-timeout: 5s
-        reconnect-interval: 5s
       monitor-interval: 15s
       # DEPRECATED: the producer now runs whenever UMB is active; kept for backwards compatibility only.
       producer:

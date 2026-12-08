@@ -20,7 +20,6 @@ package org.jboss.sbomer.service.test.integ.feature.sbom.messaging;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.jboss.sbomer.service.feature.sbom.features.umb.AmqpUmbClientOptionProducer;
 import org.jboss.sbomer.service.test.utils.umb.TestUmbDisabledProfile;
@@ -31,9 +30,10 @@ import io.quarkus.test.junit.TestProfile;
 
 /**
  * UMB statically disabled, no UMB configuration at all: the application must start and never set up the AMQP client
- * options (no connection, no keystore read), and the stats must not contain a messaging section. Covers AC-003 /
- * AC-005a (test plan scenario K-03; the full health checks are covered by task 1.3 and the L3 run, since the Operator
- * SDK health check is down in the test profile for unrelated reasons).
+ * options (no connection, no keystore read). The stats keep a stable messaging shape whether UMB is enabled or not
+ * (consumers from the database, the producer with zeros, the connection state "disabled"), so consumers of the stats
+ * (e.g. the UI) can rely on it. Covers AC-003 / AC-005a (test plan scenario K-03; the full health checks are covered by
+ * task 1.3 and the L3 run, since the Operator SDK health check is down in the test profile for unrelated reasons).
  */
 @QuarkusTest
 @TestProfile(TestUmbDisabledProfile.class)
@@ -59,17 +59,14 @@ class UmbDisabledNoKeystoreIT {
     }
 
     @Test
-    void testStatsContainConsumersButNoProducerWhenUmbIsDisabled() {
-        String body = given().when().get("/api/v1beta1/stats").then().statusCode(200).extract().asString();
-
-        assertTrue(
-                body.contains("pncConsumer"),
-                "The database-backed consumer stats must be reported when UMB is disabled");
-        assertTrue(
-                body.contains("errataConsumer"),
-                "The database-backed consumer stats must be reported when UMB is disabled");
-        assertFalse(
-                body.contains("producer"),
-                "The in-memory producer stats must not be reported when UMB is disabled");
+    void testStatsKeepAStableMessagingShapeWhenUmbIsDisabled() {
+        given().when()
+                .get("/api/v1beta1/stats")
+                .then()
+                .statusCode(200)
+                .body("messaging.pncConsumer", org.hamcrest.Matchers.notNullValue())
+                .body("messaging.errataConsumer", org.hamcrest.Matchers.notNullValue())
+                .body("messaging.producer", org.hamcrest.Matchers.notNullValue())
+                .body("messaging.connection.state", org.hamcrest.Matchers.equalTo("disabled"));
     }
 }
