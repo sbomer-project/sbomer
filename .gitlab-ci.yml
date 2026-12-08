@@ -134,7 +134,7 @@ integration-tests:
     - keytool -import -trustcacerts -alias 2022-IT-Root-CA -file $IT_ROOT_CA_2022 -cacerts -noprompt -storepass changeit
     - keytool -import -trustcacerts -alias 2015-IT-Root-CA -file $IT_ROOT_CA_2015 -cacerts -noprompt -storepass changeit
   script:
-    - ./mvnw -s .ci/settings.xml -pl '!e2e' failsafe:integration-test failsafe:verify ${MAVEN_CLI_OPTS} -Dquarkus.hibernate-orm.log.sql=false -DbuildNumber=${CI_COMMIT_SHORT_SHA}
+    - ./mvnw -s .ci/settings.xml -pl '!e2e' verify -DskipTests ${MAVEN_CLI_OPTS} -Dquarkus.hibernate-orm.log.sql=false -DbuildNumber=${CI_COMMIT_SHORT_SHA} failsafe:integration-test failsafe:verify
   needs:
     - job: build
   dependencies:
