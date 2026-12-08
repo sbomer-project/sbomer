@@ -17,8 +17,10 @@
  */
 package org.jboss.sbomer.service.feature.sbom.features.umb.producer;
 
+import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.microprofile.reactive.messaging.Channel;
 import org.eclipse.microprofile.reactive.messaging.Emitter;
@@ -67,6 +69,11 @@ public class AmqpMessageProducer {
      * NFR-009).
      */
     private final AtomicInteger droppedMessages = new AtomicInteger(0);
+
+    /**
+     * When the last message was acknowledged by the broker. In-memory: resets on restart.
+     */
+    private final AtomicReference<Instant> lastMessageTime = new AtomicReference<>(null);
 
     /**
      * Total number of produced messages that were ACKed by the broker.
@@ -137,6 +144,7 @@ public class AmqpMessageProducer {
         try {
             emitter.get().send(Message.of(data, () -> {
                 ackedMessages.incrementAndGet();
+                lastMessageTime.set(Instant.now());
                 log.debug("Notification for SBOM id '{}' was ACKed", msg.getSbom().getId());
 
                 return CompletableFuture.completedFuture(null);
@@ -169,5 +177,14 @@ public class AmqpMessageProducer {
 
     public int getDroppedMessages() {
         return droppedMessages.get();
+    }
+
+    /**
+     * When the last message was acknowledged by the broker. In-memory: resets on restart.
+     *
+     * @return the instant, or {@code null} when nothing was acknowledged yet
+     */
+    public Instant getLastMessageTime() {
+        return lastMessageTime.get();
     }
 }

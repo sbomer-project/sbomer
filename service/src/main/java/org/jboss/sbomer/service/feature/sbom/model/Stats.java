@@ -17,6 +17,8 @@
  */
 package org.jboss.sbomer.service.feature.sbom.model;
 
+import java.time.Instant;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonInclude.Include;
 
@@ -37,6 +39,12 @@ public class Stats {
         long received;
         long processed;
         long skipped;
+        /**
+         * When the last UMB message from PNC was received (stored in the database), regardless of its processing
+         * outcome. Null when no message was ever received. This is the time SBOMer received the message, not the time
+         * the publisher created it.
+         */
+        Instant lastMessageTime;
     }
 
     /**
@@ -48,6 +56,12 @@ public class Stats {
         long received;
         long processed;
         long skipped;
+        /**
+         * When the last UMB message from Errata was received (stored in the database), regardless of its processing
+         * outcome. Null when no message was ever received. This is the time SBOMer received the message, not the time
+         * the publisher created it.
+         */
+        Instant lastMessageTime;
     }
 
     /**
@@ -59,6 +73,11 @@ public class Stats {
         long nacked;
         long acked;
         long dropped;
+        /**
+         * When the last UMB message was successfully acknowledged by the broker. In-memory: resets on restart. Null
+         * when nothing was acknowledged yet.
+         */
+        Instant lastMessageTime;
     }
 
     @Data

@@ -337,6 +337,26 @@ public class AmqpMessageConsumer {
         return requestEventRepository.countPncSkippedMessages();
     }
 
+    /**
+     * When the last UMB message from PNC was received, from the database.
+     *
+     * @return the instant, or {@code null} when no message was ever received
+     */
+    @Transactional
+    public Instant getLastPncMessageTime() {
+        return requestEventRepository.findLastUMBEventTimeFrom(UMBConsumer.PNC);
+    }
+
+    /**
+     * When the last UMB message from Errata was received, from the database.
+     *
+     * @return the instant, or {@code null} when no message was ever received
+     */
+    @Transactional
+    public Instant getLastErrataMessageTime() {
+        return requestEventRepository.findLastUMBEventTimeFrom(UMBConsumer.ERRATA);
+    }
+
     @Transactional
     public long getErrataSkippedMessages() {
         return requestEventRepository.countErrataSkippedMessages();

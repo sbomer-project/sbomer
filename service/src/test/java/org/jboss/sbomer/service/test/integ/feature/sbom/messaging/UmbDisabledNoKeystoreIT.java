@@ -20,6 +20,7 @@ package org.jboss.sbomer.service.test.integ.feature.sbom.messaging;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.jboss.sbomer.service.feature.sbom.features.umb.AmqpUmbClientOptionProducer;
 import org.jboss.sbomer.service.test.utils.umb.TestUmbDisabledProfile;
@@ -58,11 +59,17 @@ class UmbDisabledNoKeystoreIT {
     }
 
     @Test
-    void testStatsOmitMessagingWhenUmbIsDisabled() {
+    void testStatsContainConsumersButNoProducerWhenUmbIsDisabled() {
         String body = given().when().get("/api/v1beta1/stats").then().statusCode(200).extract().asString();
 
+        assertTrue(
+                body.contains("pncConsumer"),
+                "The database-backed consumer stats must be reported when UMB is disabled");
+        assertTrue(
+                body.contains("errataConsumer"),
+                "The database-backed consumer stats must be reported when UMB is disabled");
         assertFalse(
-                body.contains("messaging"),
-                "The stats response must not contain a 'messaging' section when UMB is disabled");
+                body.contains("producer"),
+                "The in-memory producer stats must not be reported when UMB is disabled");
     }
 }

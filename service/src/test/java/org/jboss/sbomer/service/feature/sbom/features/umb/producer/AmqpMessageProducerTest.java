@@ -19,6 +19,7 @@ package org.jboss.sbomer.service.feature.sbom.features.umb.producer;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -83,5 +84,24 @@ class AmqpMessageProducerTest {
     void testSuccessfulSendIsNotDropped() {
         assertDoesNotThrow(() -> producer.notify(message()));
         assertEquals(0, producer.getDroppedMessages());
+    }
+
+    @Test
+    void testAckUpdatesLastMessageTime() throws Exception {
+        producer.notify(message());
+
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<org.eclipse.microprofile.reactive.messaging.Message<String>> captor = org.mockito.ArgumentCaptor
+                .forClass(org.eclipse.microprofile.reactive.messaging.Message.class);
+        org.mockito.Mockito.verify(emitter).send(captor.capture());
+        org.eclipse.microprofile.reactive.messaging.Message<String> sent = captor.getValue();
+
+        // Nothing acknowledged yet
+        assertEquals(null, producer.getLastMessageTime());
+
+        // The broker acknowledges the send
+        sent.ack().toCompletableFuture().get();
+
+        assertNotNull(producer.getLastMessageTime());
     }
 }

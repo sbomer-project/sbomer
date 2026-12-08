@@ -82,31 +82,37 @@ public class StatsService {
     public Stats getStats() {
         long uptimeMillis = getUptimeMillis();
 
-        Messaging messaging = null;
+        // The consumer stats (and the last message times) come from the database, so they are reported even
+        // when UMB is disabled: they are the historical signal used to decide when PNC and Errata stopped
+        // publishing, which is when the UMB flag gets turned off (D-014). The producer stats are in-memory and
+        // only meaningful while UMB is enabled.
+        Messaging.MessagingBuilder messagingBuilder = Messaging.builder()
+                .withPncConsumer(
+                        PncConsumer.builder()
+                                .withProcessed(messageConsumer.getPncProcessedMessages())
+                                .withReceived(messageConsumer.getPncReceivedMessages())
+                                .withSkipped(messageConsumer.getPncSkippedMessages())
+                                .withLastMessageTime(messageConsumer.getLastPncMessageTime())
+                                .build())
+                .withErrataConsumer(
+                        ErrataConsumer.builder()
+                                .withProcessed(messageConsumer.getErrataProcessedMessages())
+                                .withReceived(messageConsumer.getErrataReceivedMessages())
+                                .withSkipped(messageConsumer.getErrataSkippedMessages())
+                                .withLastMessageTime(messageConsumer.getLastErrataMessageTime())
+                                .build());
 
         if (umbState.isStaticallyEnabled()) {
-            messaging = Messaging.builder()
-                    .withPncConsumer(
-                            PncConsumer.builder()
-                                    .withProcessed(messageConsumer.getPncProcessedMessages())
-                                    .withReceived(messageConsumer.getPncReceivedMessages())
-                                    .withSkipped(messageConsumer.getPncSkippedMessages())
-                                    .build())
-                    .withErrataConsumer(
-                            ErrataConsumer.builder()
-                                    .withProcessed(messageConsumer.getErrataProcessedMessages())
-                                    .withReceived(messageConsumer.getErrataReceivedMessages())
-                                    .withSkipped(messageConsumer.getErrataSkippedMessages())
-                                    .build())
-
-                    .withProducer(
-                            Producer.builder()
-                                    .withAcked(messageProducer.getAckedMessages())
-                                    .withNacked(messageProducer.getNackedMessages())
-                                    .withDropped(messageProducer.getDroppedMessages())
-                                    .build())
-                    .build();
+            messagingBuilder.withProducer(
+                    Producer.builder()
+                            .withAcked(messageProducer.getAckedMessages())
+                            .withNacked(messageProducer.getNackedMessages())
+                            .withDropped(messageProducer.getDroppedMessages())
+                            .withLastMessageTime(messageProducer.getLastMessageTime())
+                            .build());
         }
+
+        Messaging messaging = messagingBuilder.build();
 
         return Stats.builder()
                 .withVersion(

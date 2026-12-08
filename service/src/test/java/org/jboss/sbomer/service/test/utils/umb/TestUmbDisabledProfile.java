@@ -18,6 +18,9 @@
 package org.jboss.sbomer.service.test.utils.umb;
 
 import java.util.Map;
+import java.util.Set;
+
+import org.jboss.sbomer.service.test.utils.AlternativeRequestEventRepository;
 
 import io.quarkus.test.junit.QuarkusTestProfile;
 
@@ -28,6 +31,12 @@ import io.quarkus.test.junit.QuarkusTestProfile;
  * options (AC-003 / AC-005a).
  */
 public class TestUmbDisabledProfile implements QuarkusTestProfile {
+
+    @Override
+    public Set<Class<?>> getEnabledAlternatives() {
+        // Only adapts the native JSON queries to the H2 test database; no UMB-related test plumbing
+        return Set.of(AlternativeRequestEventRepository.class);
+    }
 
     @Override
     public Map<String, String> getConfigOverrides() {

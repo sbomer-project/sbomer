@@ -146,6 +146,24 @@ public class RequestEventRepository extends CriteriaAwareRepository<RequestEvent
         return executeCountQuery(query.toString(), params);
     }
 
+    /**
+     * Returns when the last UMB message from the given consumer was received ({@code receival_time}, the time SBOMer
+     * stored the event — not the publisher's creation time). All events count, including ignored ones and unknown
+     * message types: the question is whether the source is still publishing at all.
+     *
+     * @param consumer the UMB consumer to get the last message time for
+     * @return the instant of the last received message, or {@code null} when none was ever received
+     */
+    public Instant findLastUMBEventTimeFrom(UMBConsumer consumer) {
+        StringBuilder query = new StringBuilder("SELECT MAX(receival_time) FROM request");
+        addCondition(query, WHERE, REQUEST_EVENT_TYPE, EQUAL);
+        addEventCondition(query, AND, EVENT_KEY_UMB_CONSUMER, EQUAL);
+
+        Map<String, Object> params = Map.of(REQUEST_EVENT_TYPE, UMB.name(), EVENT_KEY_UMB_CONSUMER, consumer.name());
+
+        return executeInstantQuery(query.toString(), params);
+    }
+
     public long countAlreadyAckedUMBEventsFor(String msgId) {
         StringBuilder query = initCountRequestQuery();
         addCondition(query, WHERE, REQUEST_EVENT_TYPE, EQUAL);
@@ -311,6 +329,22 @@ public class RequestEventRepository extends CriteriaAwareRepository<RequestEvent
             q.setParameter(entry.getKey(), entry.getValue());
         }
         return ((Number) q.getSingleResult()).longValue();
+    }
+
+    /**
+     * Executes a query returning a single timestamp (or null), e.g. a MAX over a time column.
+     *
+     * @param query the native query
+     * @param params the query parameters
+     * @return the timestamp as an {@link Instant}, or {@code null} when the query returned no value
+     */
+    protected Instant executeInstantQuery(String query, Map<String, Object> params) {
+        Query q = getEntityManager().createNativeQuery(query);
+        for (Map.Entry<String, Object> entry : params.entrySet()) {
+            q.setParameter(entry.getKey(), entry.getValue());
+        }
+        Object result = q.getSingleResult();
+        return result == null ? null : convertFromTimestamp(result);
     }
 
     protected Instant convertFromTimestamp(Object rawTimeObject) {
