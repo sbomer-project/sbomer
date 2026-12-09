@@ -1,5 +1,14 @@
 = Universal Message Bus (UMB)
 
+[WARNING]
+====
+The UMB integration is **deprecated** (SBOMER-503) and will stop working when the UMB broker is
+decommissioned. It is controlled by the `sbomer.features.umb.enabled` configuration (environment
+variable `SBOMER_FEATURES_UMB_ENABLED`) and, at runtime, by the `umb` feature toggle.
+To trigger manifest generation, use the xref:triggering-generations.adoc[REST API] instead — this
+page describes the legacy behaviour.
+====
+
 SBOMer utilizes Universal Message Bus (UMB) in two ways:
 
 * Messages are produced when manifests are generated,

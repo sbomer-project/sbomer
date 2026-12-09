@@ -1,0 +1,164 @@
+= Triggering Manifest Generation
+
+SBOMer generates manifests on request. The primary way to request a generation is the
+xref:api/index.adoc[SBOMer REST API]: a single `POST /api/v1beta1/generations` call with a configuration describing
+what to manifest.
+
+NOTE: SBOMer used to trigger generations automatically from Universal Message Bus (UMB) messages. UMB is being
+decommissioned (SBOMER-503): the xref:umb.adoc[UMB integration] is deprecated, and requesting a generation through
+the API replaces it.
+
+== Requesting a generation
+
+All request types use the same endpoint:
+
+[source,console,subs="attributes+"]
+----
+curl -X POST "{sbomer-url}/api/v1beta1/generations" \
+  -H "Content-Type: application/json" \
+  -d '{"type": "<type>", ...}'
+----
+
+The response is `202 Accepted` with the created request record, including its `id`. Use the identifier to track the
+progress:
+
+[source,console,subs="attributes+"]
+----
+curl "{sbomer-url}/api/v1beta1/requests/id=<id>"
+curl "{sbomer-url}/api/v1beta1/generations?query=request.id=eq=<id>"
+----
+
+The available configuration types are described in xref:generation/configuration/index.adoc[]. The most common ones
+for triggering are summarised below.
+
+=== Errata Tool advisory
+
+[source,console,subs="attributes+"]
+----
+curl -X POST "{sbomer-url}/api/v1beta1/generations" \
+  -H "Content-Type: application/json" \
+  -d '{"type": "errata-advisory", "advisoryId": "12345"}'
+----
+
+What SBOMer does depends on the state of the advisory at request time:
+
+[cols="1,3"]
+|===
+|Advisory state |Behaviour
+
+|QE
+|Build manifests are generated for the advisory's builds.
+
+|SHIPPED_LIVE (no successful build manifests yet)
+|Build manifests are generated first; once they complete successfully, release manifests follow automatically.
+
+|SHIPPED_LIVE (successful build manifests exist)
+|Release manifests are generated directly.
+|===
+
+A single request for a `SHIPPED_LIVE` advisory is therefore enough to get both the build and the release manifests.
+Product teams should call this when the advisory moves to QE and/or when it ships.
+
+To regenerate the build manifests for a shipped advisory, set `forceBuild` to `true`:
+
+[source,console,subs="attributes+"]
+----
+curl -X POST "{sbomer-url}/api/v1beta1/generations" \
+  -H "Content-Type: application/json" \
+  -d '{"type": "errata-advisory", "advisoryId": "12345", "forceBuild": true}'
+----
+
+See xref:generation/configuration/errata-advisory.adoc[] for all properties.
+
+=== PNC build
+
+[source,console,subs="attributes+"]
+----
+curl -X POST "{sbomer-url}/api/v1beta1/generations" \
+  -H "Content-Type: application/json" \
+  -d '{"type": "pnc-build", "buildId": "ARYT3LBXDVYAC"}'
+----
+
+Every build you want manifested must be requested. Builds are not manifested automatically.
+
+=== PNC deliverable analyses
+
+There are two configurations, depending on who started the analysis:
+
+* `pnc-analysis` (xref:generation/configuration/pnc-analysis.adoc[]): SBOMer starts a new deliverable analysis in
+  PNC for the given ZIP URLs and milestone, then polls PNC until it finishes (with a 4-hour limit) and generates the
+  manifests. No notification from PNC is needed.
+* `pnc-operation` (xref:generation/configuration/pnc-operation.adoc[]): the analysis has already finished. Push the
+  operation identifier and the manifests are generated from its deliverables.
+
+[source,console,subs="attributes+"]
+----
+curl -X POST "{sbomer-url}/api/v1beta1/generations" \
+  -H "Content-Type: application/json" \
+  -d '{"type": "pnc-operation", "operationId": "BO6CG44RP5QAA"}'
+----
+
+IMPORTANT: Analyses started outside of SBOMer (from the PNC UI or other automation) used to be manifested
+automatically through UMB messages. They no longer are: push `pnc-operation` with the operation id when the
+analysis finishes. Analyses started through `pnc-analysis` are completed by SBOMer itself — do not push
+`pnc-operation` for those.
+
+=== Container image
+
+[source,console,subs="attributes+"]
+----
+curl -X POST "{sbomer-url}/api/v1beta1/generations" \
+  -H "Content-Type: application/json" \
+  -d '{"type": "image", "image": "registry.access.redhat.com/ubi9/ubi-micro:latest"}'
+----
+
+See xref:generation/configuration/image.adoc[].
+
+== Repeated requests
+
+Requesting the same content twice creates a new generation request each time; SBOMer does not de-duplicate pushes.
+For Errata advisories the build-to-release chaining is guarded: a repeated `errata-advisory` request for the same
+advisory does not trigger a second chained release. For other types, only send the request once per change you want
+manifested, or de-duplicate on the calling side.
+
+== Automating generation from an event stream
+
+Teams that today consume UMB (or plan to use Kafka or another event stream) should not wait for SBOMer to gain a
+connector for it: the v1beta1 API above is the integration point. A small **bridge service** — owned and deployed
+outside of SBOMer — consumes the events and calls `POST /api/v1beta1/generations` for each one that matters.
+SBOMer has no Kafka consumer or producer, and none is planned.
+
+A bridge should follow these rules:
+
+[cols="2,3"]
+|===
+|Event |Push and filter
+
+|Errata status change (UMB subject `errata.activity.status`)
+|Push `errata-advisory`. Only for the QE and SHIPPED_LIVE states. One `SHIPPED_LIVE` request is enough — the release
+manifests follow automatically.
+
+|PNC `BuildStateChange`
+|Push `pnc-build`. Only for successful, persistent (non-temporary) builds.
+
+|PNC `DeliverableAnalysisStateChange`
+|Push `pnc-operation` **only for analyses SBOMer did not start** (see above); the poller completes the
+SBOMer-started ones. Only for `FINISHED`/`SUCCESSFUL` operations. Today there is no reliable API way to tell the
+two apart, so the safest bridge pushes only for analyses its own users started.
+
+|SBOMer "generation finished" (outbound)
+|No push equivalent. A bridge that needs completion events has to poll
+`GET /api/v1beta1/generations` for status changes.
+|===
+
+Additionally:
+
+* **Duplicates:** event delivery is usually at-least-once. Repeated `pnc-build` or `pnc-operation` pushes create a
+  new request each time, so the bridge should de-duplicate (for example by event or build identifier within a
+  time window).
+* **Authentication:** the bridge needs a service identity with permission to call `POST /generations`, like any
+  other API client.
+* **Back-pressure:** rate-limit the pushes, retry `429`/`503`/`5xx` responses with back-off, and move poison
+  messages to a dead-letter topic instead of retrying them. Client validation errors (`4xx`) should not be retried.
+* **Tracking:** use the returned request id and `GET /api/v1beta1/requests/id=<id>` to correlate pushes with
+  results.
