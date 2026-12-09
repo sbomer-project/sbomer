@@ -49,8 +49,6 @@ quarkus:
       url: "https://dummy"
     "pyxis":
       url: "https://dummy"
-    "sbomer":
-      url: "https://dummy"
     "pnc":
       url: "https://dummy"
 

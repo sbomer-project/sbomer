@@ -109,8 +109,6 @@ quarkus:
       url: "https://${sbomer.atlas.release.host}"
     "pnc":
       url: "https://${sbomer.pnc.host}"
-    "sbomer":
-      url: "https://${sbomer.host}"
     "errata":
       url: "https://${sbomer.errata.host}"
     "pyxis":

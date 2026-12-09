@@ -303,11 +303,6 @@
       <artifactId>quarkus-test-security</artifactId>
       <scope>test</scope>
     </dependency>
-    <dependency>
-      <groupId>org.antlr</groupId>
-      <artifactId>antlr4-runtime</artifactId>
-      <version>${version.antlr}</version>
-    </dependency>
   </dependencies>
 
   <build>
@@ -335,23 +330,6 @@
           <reuseForks>false</reuseForks>
           <argLine>-Xmx1024m</argLine>
           <reportsDirectory>${project.build.directory}/surefire-reports</reportsDirectory>
-        </configuration>
-      </plugin>
-      <plugin>
-        <groupId>org.antlr</groupId>
-        <artifactId>antlr4-maven-plugin</artifactId>
-        <version>${version.antlr}</version>
-        <executions>
-          <execution>
-            <id>antlr</id>
-            <goals>
-              <goal>antlr4</goal>
-            </goals>
-          </execution>
-        </executions>
-        <configuration>
-          <visitor>true</visitor>
-          <listener>true</listener>
         </configuration>
       </plugin>
     </plugins>
