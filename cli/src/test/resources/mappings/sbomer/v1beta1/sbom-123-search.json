@@ -18,7 +18,7 @@
           "configIndex": 0,
           "statusMessage": "",
           "creationTime": "2021-09-15T11:26:52.852Z",
-          "generationRequest": {
+          "generation": {
             "id": "AABBCC",
             "identifier": "QUARKUS",
             "type": "BUILD",

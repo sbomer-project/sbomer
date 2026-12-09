@@ -62,7 +62,7 @@
           }
         }
       },
-      "generationRequest": {
+      "generation": {
         "id": "AABBCC",
         "identifier": "QUARKUS",
         "config": {

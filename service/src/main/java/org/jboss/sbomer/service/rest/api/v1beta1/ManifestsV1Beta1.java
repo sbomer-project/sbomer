@@ -144,17 +144,41 @@ public class ManifestsV1Beta1 {
             description = "Internal server error",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     public V1Beta1ManifestRecord getSbomById(@PathParam("id") String identifier) {
-        Sbom sbom = sbomService.get(identifier);
-
-        if (sbom == null) {
-            sbom = sbomService.findByPurl(identifier);
-        }
+        Sbom sbom = findManifest(identifier);
 
         if (sbom == null) {
             throw new NotFoundException("Manifest with provided identifier: '" + identifier + "' couldn't be found");
         }
 
         return mapper.toRecord(sbom);
+    }
+
+    /**
+     * Finds a manifest by identifier or purl. Path parameters keep percent-encoded slashes ({@code %2F}) encoded, so
+     * for a URL-encoded purl the decoded form is tried as well -- this is the replacement for the removed v1alpha3
+     * {@code /sboms/purl/{purl}} endpoint (SBOMER-606, AC-016).
+     */
+    private Sbom findManifest(String identifier) {
+        Sbom sbom = sbomService.get(identifier);
+
+        if (sbom == null) {
+            sbom = sbomService.findByPurl(identifier);
+        }
+
+        if (sbom == null && identifier.contains("%")) {
+            try {
+                String decoded = java.net.URLDecoder.decode(identifier, java.nio.charset.StandardCharsets.UTF_8);
+                sbom = sbomService.get(decoded);
+
+                if (sbom == null) {
+                    sbom = sbomService.findByPurl(decoded);
+                }
+            } catch (IllegalArgumentException e) {
+                // Not a valid percent-encoded value, nothing more to try
+            }
+        }
+
+        return sbom;
     }
 
     @GET
@@ -186,11 +210,7 @@ public class ManifestsV1Beta1 {
             description = "Internal server error",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     public JsonNode getBomById(@PathParam("id") String identifier) {
-        Sbom sbom = sbomService.get(identifier);
-
-        if (sbom == null) {
-            sbom = sbomService.findByPurl(identifier);
-        }
+        Sbom sbom = findManifest(identifier);
 
         if (sbom == null) {
             throw new NotFoundException(
