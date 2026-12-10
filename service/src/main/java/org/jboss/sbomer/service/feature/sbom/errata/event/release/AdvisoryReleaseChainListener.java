@@ -56,15 +56,18 @@ import lombok.extern.slf4j.Slf4j;
  * <ul>
  * <li><b>SUCCESS</b>: a child request event is created ({@code origin=chained-release}, {@code chained_from} pointing
  * at the parent) and the advisory generation is triggered again asynchronously. The successful build records now exist,
- * so the advisory takes the release-manifest path.
+ * so the advisory takes the release-manifest path. If starting the chained generation fails, the child request event is
+ * marked FAILED with the reason.
  * <li><b>FAILED</b>: the chain is marked {@code skipped} with an explanatory reason (FR-2.2b), no release manifests are
- * generated.
+ * generated.</li>
  * </ul>
  *
  * <p>
  * The transition runs in a {@code REQUIRES_NEW} transaction holding a pessimistic write lock on the request event and
  * flips {@code chain_release} away from {@code pending} inside that lock, so the release is triggered at most once per
- * request event, even if the completion event fires multiple times or several pods observe it (FR-2.6).
+ * request event, even if the completion event fires multiple times or several pods observe it (FR-2.6). If starting the
+ * chained generation fails, the child request event is marked {@code FAILED} with the reason; the parent already reads
+ * {@code triggered} at that point, so the failure is recorded for inspection.
  */
 @ApplicationScoped
 @Unremovable
@@ -118,8 +121,8 @@ public class AdvisoryReleaseChainListener {
                 RequestEvent child = findRequestEvent(childId);
 
                 if (child == null) {
-                    log.warn(
-                            "Chained release request event '{}' could not be found, not triggering the generation",
+                    log.error(
+                            "Chained release request event '{}' could not be found, not triggering the generation; the parent chain state may need manual attention",
                             childId);
                     return;
                 }
@@ -129,6 +132,9 @@ public class AdvisoryReleaseChainListener {
                 advisoryService.generateFromAdvisory(child);
             } catch (Exception e) {
                 log.error("Failed to trigger the chained release generation for request event '{}'", childId, e);
+                // The child is marked failed with the reason so the failed generation start is
+                // visible instead of silently lost
+                markChildFailed(childId, RequestEvent.CHAIN_RELEASE_CHILD_TRIGGER_FAILED + ": " + e.getMessage());
             }
         });
     }
@@ -252,6 +258,26 @@ public class AdvisoryReleaseChainListener {
                 child.getId());
 
         return child.getId();
+    }
+
+    /**
+     * Marks the chained child request event as {@code FAILED} with the given reason, so a failed generation start is
+     * inspectable and does not silently disappear.
+     */
+    @Transactional(value = TxType.REQUIRES_NEW)
+    void markChildFailed(String childId, String reason) {
+        try {
+            RequestEvent child = requestEventRepository.findById(childId);
+
+            if (child == null) {
+                log.warn("Chained release request event '{}' was not found, cannot mark it as failed", childId);
+                return;
+            }
+
+            requestEventRepository.updateRequestEvent(child, RequestEventStatus.FAILED, Map.of(), reason);
+        } catch (Exception e) {
+            log.error("Failed to mark chained release request event '{}' as failed", childId, e);
+        }
     }
 
     @Transactional(value = TxType.REQUIRES_NEW)

@@ -19,6 +19,7 @@ package org.jboss.sbomer.service.feature.sbom.errata.event.release;
 
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -178,6 +179,35 @@ class AdvisoryReleaseChainListenerIT {
     }
 
     @Test
+    void testFailedChainedTriggerMarksTheChildAsFailed() {
+        RequestEvent parent = seedPendingChainEvent("triggerfail");
+
+        when(advisoryService.generateFromAdvisory(any())).thenThrow(new RuntimeException("boom"));
+
+        listener.onRequestEventStatusUpdate(completionEvent(parent, RequestEventStatus.SUCCESS));
+
+        // The parent points at the child request event
+        JsonNode parentEvent = eventJson(parent);
+        String childId = parentEvent.path(RequestEvent.EVENT_KEY_CHAIN_RELEASE_CHILD).asText();
+        assertEquals(
+                RequestEvent.CHAIN_RELEASE_TRIGGERED,
+                parentEvent.path(RequestEvent.EVENT_KEY_CHAIN_RELEASE).asText());
+        assertFalse(childId.isBlank());
+
+        // The failed generation start is recorded on the child instead of being swallowed by the executor
+        await().atMost(java.time.Duration.ofSeconds(5)).until(() -> {
+            RequestEvent child = QuarkusTransaction.requiringNew().call(() -> RequestEvent.findById(childId));
+            return child != null && RequestEventStatus.FAILED.equals(child.getEventStatus());
+        });
+
+        RequestEvent child = QuarkusTransaction.requiringNew().call(() -> RequestEvent.findById(childId));
+        assertTrue(
+                child.getReason().contains(RequestEvent.CHAIN_RELEASE_CHILD_TRIGGER_FAILED),
+                "The reason should explain that the chained generation could not be triggered");
+        assertTrue(child.getReason().contains("boom"), "The reason should include the underlying failure");
+    }
+
+    @Test
     void testChainFiresAtMostOnce() {
         RequestEvent parent = seedPendingChainEvent("duplicate");
 
@@ -187,7 +217,9 @@ class AdvisoryReleaseChainListenerIT {
             return java.util.Collections.emptyList();
         });
 
-        // The completion event fires twice, and both are handled concurrently
+        // The completion event fires twice on the same thread; the second handling must be a no-op, so exactly
+        // one chained release generation is triggered. (Concurrent observation by multiple pods is guarded by the
+        // pessimistic lock in transition(), which is repository/infrastructure behavior rather than code under test.)
         listener.onRequestEventStatusUpdate(completionEvent(parent, RequestEventStatus.SUCCESS));
         listener.onRequestEventStatusUpdate(completionEvent(parent, RequestEventStatus.SUCCESS));
 

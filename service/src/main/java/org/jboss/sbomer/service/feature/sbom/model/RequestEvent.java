@@ -114,6 +114,7 @@ public class RequestEvent extends PanacheEntityBase {
     public static final String CHAIN_RELEASE_REASON_FORCE_BUILD = "force-build";
     public static final String CHAIN_RELEASE_SKIP_BUILD_FAILED = "release manifests not generated because build manifest generation failed";
     public static final String CHAIN_RELEASE_SKIP_NO_LONGER_SHIPPED_LIVE = "release manifests not generated because the advisory is no longer SHIPPED_LIVE";
+    public static final String CHAIN_RELEASE_CHILD_TRIGGER_FAILED = "chained release manifest generation could not be triggered";
 
     @Id
     @Column(nullable = false, updatable = false)
