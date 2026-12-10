@@ -21,7 +21,7 @@ The advisory identifier.
 
 Regenerate the build manifests even if successful build manifests for the advisory already exist.
 For a `SHIPPED_LIVE` advisory, the release manifests follow automatically once the new builds
-complete successfully. See xref:../triggering-generations.adoc[Triggering manifest generation] for
+complete successfully. See xref:triggering-generations.adoc[Triggering manifest generation] for
 the full behaviour by advisory state.
 
 == Examples
