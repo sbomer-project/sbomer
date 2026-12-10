@@ -11,6 +11,14 @@ stages:
 default:
   tags: [openshift]
 
+# Shown as a dropdown in the GitLab UI when running a pipeline manually
+# (Build > Pipelines > Run pipeline).
+variables:
+  SKIP_TESTS:
+    value: "false"
+    options: ["false", "true"]
+    description: "Set to true to skip the unit-tests and integration-tests jobs and go straight to deploy."
+
 .build-image:
   interruptible: true
   variables:
@@ -33,15 +41,28 @@ default:
 #    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
-build:
+# Common setup for all Maven jobs. The pipeline is split into:
+#   build             -> compile + package + install, no tests run
+#   unit-tests        -> surefire only, against the build job's output
+#   integration-tests -> failsafe only, against the build job's output
+#
+# The test jobs run plugin goals directly (no lifecycle), so nothing is recompiled.
+# Without a lifecycle phase Maven cannot resolve the sibling modules (e.g. sbomer-core)
+# from the reactor, so the build job installs them into the project-local repository
+# and hands that part of the repository to downstream jobs as an artifact. The cache
+# alone is not enough: it is runner-local and frequently missing.
+#
+# Set SKIP_TESTS=true (dropdown in the Run pipeline form, see top-level variables) to
+# skip both test jobs and go straight from build to deploy.
+.maven:
   image:
     name: registry.access.redhat.com/ubi9@sha256:fd3612ebe7968002122fb8c41df2cf9bd3f9916c573f7248113cdec1d6f4c245
     entrypoint: [""]
-  stage: build
   cache:
     key: maven
     paths:
       - .m2/repository
+    policy: pull
   rules:
 #    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
@@ -66,6 +87,8 @@ build:
       -Dsurefire.useFile=false
       -Denforcer.skipRules=bannedRepositories
       --no-transfer-progress
+      -Dquarkus.hibernate-orm.log.sql=false
+      -DbuildNumber=${CI_COMMIT_SHORT_SHA}
   before_script:
     - dnf -y --noplugins --setopt=install_weak_deps=0 --setopt=tsflags=nodocs upgrade
     - dnf install -y --setopt=tsflags=nodocs unzip zip
@@ -75,66 +98,16 @@ build:
     - sdk install java 17.0.21.1+2-tem
     - keytool -import -trustcacerts -alias 2022-IT-Root-CA -file $IT_ROOT_CA_2022 -cacerts -noprompt -storepass changeit
     - keytool -import -trustcacerts -alias 2015-IT-Root-CA -file $IT_ROOT_CA_2015 -cacerts -noprompt -storepass changeit
-  script:
-    - ./mvnw -s .ci/settings.xml verify ${MAVEN_CLI_OPTS} -DskipITs -Dquarkus.hibernate-orm.log.sql=false -DbuildNumber=${CI_COMMIT_SHORT_SHA} jacoco:report sonar:sonar -Dsonar.projectKey=SBOMer
 
-  artifacts:
-    when: always
-    reports:
-      junit:
-        - "**/target/surefire-reports/**/*.xml"
-    paths:
-      - service/target
-      - cli/target
-      - core/target
-      - e2e/target
-      - native/cli/runtime/target
-      - native/cli/deployment/target
-
-integration-tests:
-  image:
-    name: registry.access.redhat.com/ubi9@sha256:fd3612ebe7968002122fb8c41df2cf9bd3f9916c573f7248113cdec1d6f4c245
-    entrypoint: [""]
+# Test jobs: skipped entirely when SKIP_TESTS is "true".
+.maven-tests:
+  extends: .maven
   stage: test
-  retry: 2
-  cache:
-    key: maven
-    paths:
-      - .m2/repository
   rules:
+    - if: $SKIP_TESTS == "true"
+      when: never
+#    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-  variables:
-    KUBERNETES_CPU_REQUEST: "2500m"
-    KUBERNETES_CPU_LIMIT: "2500m"
-    KUBERNETES_MEMORY_REQUEST: "5Gi"
-    KUBERNETES_MEMORY_LIMIT: "5Gi"
-    MAVEN_OPTS: >-
-      -Dhttps.protocols=TLSv1.2
-      -Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository
-      -Dorg.slf4j.simpleLogger.showDateTime=true
-      -Djava.awt.headless=true
-      -XX:InitialRAMPercentage=50 -XX:MaxRAMPercentage=50 -XX:+ExitOnOutOfMemoryError -XshowSettings:vm
-    MAVEN_CLI_OPTS: >-
-      --batch-mode
-      --errors
-      --fail-at-end
-      --show-version
-      -DinstallAtEnd=true
-      -DdeployAtEnd=true
-      -Dsurefire.useFile=false
-      -Denforcer.skipRules=bannedRepositories
-      --no-transfer-progress
-  before_script:
-    - dnf -y --noplugins --setopt=install_weak_deps=0 --setopt=tsflags=nodocs upgrade
-    - dnf install -y --setopt=tsflags=nodocs unzip zip
-    - curl -s "https://get.sdkman.io" | bash
-    - echo "sdkman_auto_answer=true" > $HOME/.sdkman/etc/config
-    - source "$HOME/.sdkman/bin/sdkman-init.sh"
-    - sdk install java 17.0.21.1+2-tem
-    - keytool -import -trustcacerts -alias 2022-IT-Root-CA -file $IT_ROOT_CA_2022 -cacerts -noprompt -storepass changeit
-    - keytool -import -trustcacerts -alias 2015-IT-Root-CA -file $IT_ROOT_CA_2015 -cacerts -noprompt -storepass changeit
-  script:
-    - ./mvnw -s .ci/settings.xml -pl '!e2e' verify -DskipTests ${MAVEN_CLI_OPTS} -Dquarkus.hibernate-orm.log.sql=false -DbuildNumber=${CI_COMMIT_SHORT_SHA} failsafe:integration-test failsafe:verify
   needs:
     - job: build
   dependencies:
@@ -144,6 +117,40 @@ integration-tests:
     reports:
       junit:
         - "**/target/surefire-reports/**/*.xml"
+        - "**/target/failsafe-reports/**/*.xml"
+
+build:
+  extends: .maven
+  stage: build
+  cache:
+    key: maven
+    paths:
+      - .m2/repository
+    policy: pull-push
+  script:
+    # -DskipTests compiles test classes (needed by the test jobs) but runs neither
+    # surefire nor failsafe. Do not use -Dmaven.test.skip, which skips test compilation.
+    - ./mvnw -s .ci/settings.xml install -DskipTests ${MAVEN_CLI_OPTS}
+  artifacts:
+    paths:
+      - service/target
+      - cli/target
+      - core/target
+      - e2e/target
+      # Our own modules, installed above; required by the test jobs (see .maven).
+      - .m2/repository/org/jboss/sbomer
+
+unit-tests:
+  extends: .maven-tests
+  script:
+    - ./mvnw -s .ci/settings.xml -pl '!e2e' jacoco:prepare-agent surefire:test jacoco:report sonar:sonar -Dsonar.projectKey=SBOMer ${MAVEN_CLI_OPTS}
+
+integration-tests:
+  extends: .maven-tests
+  retry: 2
+  script:
+    # Never pass -DskipTests here: failsafe honours it too and would silently skip.
+    - ./mvnw -s .ci/settings.xml -pl '!e2e' failsafe:integration-test failsafe:verify ${MAVEN_CLI_OPTS}
 
 build-ui:
   image:
@@ -257,6 +264,11 @@ deploy:
     - job: build-image-generator
     - job: build-image-service
     - job: build-image-ui
+    # Optional so that the pipeline can deploy when SKIP_TESTS removes the test jobs.
+    # When the jobs are present, deploy still waits for them and requires success.
+    - job: unit-tests
+      optional: true
     - job: integration-tests
+      optional: true
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
