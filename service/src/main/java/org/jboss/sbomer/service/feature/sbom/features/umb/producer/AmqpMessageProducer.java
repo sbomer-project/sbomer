@@ -17,8 +17,10 @@
  */
 package org.jboss.sbomer.service.feature.sbom.features.umb.producer;
 
+import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.microprofile.reactive.messaging.Channel;
 import org.eclipse.microprofile.reactive.messaging.Emitter;
@@ -43,7 +45,10 @@ import lombok.extern.slf4j.Slf4j;
  * A message producer sending messages to the AMQP channels.
  *
  * @author Marek Goldmann
+ * @deprecated UMB is being decommissioned (SBOMER-503). This code is disabled rather than removed and is active only
+ *             when {@code sbomer.features.umb.enabled} and the {@code umb} runtime toggle are on.
  */
+@Deprecated(forRemoval = false)
 @ApplicationScoped
 @Unremovable
 @Slf4j
@@ -57,6 +62,18 @@ public class AmqpMessageProducer {
      * Total number of produced messages that were NACKed by the broker.
      */
     private final AtomicInteger nackedMessages = new AtomicInteger(0);
+
+    /**
+     * Total number of messages that were dropped locally, e.g. because the emitter buffer was full (the broker is
+     * unreachable or slow). Dropped messages are counted and logged, never propagated to the caller (SBOMER-604,
+     * NFR-009).
+     */
+    private final AtomicInteger droppedMessages = new AtomicInteger(0);
+
+    /**
+     * When the last message was acknowledged by the broker. In-memory: resets on restart.
+     */
+    private final AtomicReference<Instant> lastMessageTime = new AtomicReference<>(null);
 
     /**
      * Total number of produced messages that were ACKed by the broker.
@@ -124,18 +141,30 @@ public class AmqpMessageProducer {
                 msg.getSbom().getGenerationRequest().getType(),
                 msg.getSbom().getId());
 
-        emitter.get().send(Message.of(data, () -> {
-            ackedMessages.incrementAndGet();
-            log.debug("Notification for SBOM id '{}' was ACKed", msg.getSbom().getId());
+        try {
+            emitter.get().send(Message.of(data, () -> {
+                ackedMessages.incrementAndGet();
+                lastMessageTime.set(Instant.now());
+                log.debug("Notification for SBOM id '{}' was ACKed", msg.getSbom().getId());
 
-            return CompletableFuture.completedFuture(null);
-        }, reason -> {
-            log.error("Notification for SBOM id '{}' was NACKed", msg.getSbom().getId());
-            log.error("Got NACK", reason);
+                return CompletableFuture.completedFuture(null);
+            }, reason -> {
+                log.error("Notification for SBOM id '{}' was NACKed", msg.getSbom().getId());
+                log.error("Got NACK", reason);
 
-            nackedMessages.incrementAndGet();
-            return CompletableFuture.completedFuture(null);
-        }).addMetadata(metadataBuilder.build()));
+                nackedMessages.incrementAndGet();
+                return CompletableFuture.completedFuture(null);
+            }).addMetadata(metadataBuilder.build()));
+        } catch (Exception e) {
+            // The emitter buffer is full (e.g. the broker is unreachable or slow): drop the message instead of
+            // blocking or throwing into the caller
+            droppedMessages.incrementAndGet();
+            log.warn(
+                    "Dropped the notification for SBOM id '{}': the send failed locally ({} dropped in total): {}",
+                    msg.getSbom().getId(),
+                    droppedMessages.get(),
+                    e.getMessage());
+        }
     }
 
     public int getAckedMessages() {
@@ -144,5 +173,18 @@ public class AmqpMessageProducer {
 
     public int getNackedMessages() {
         return nackedMessages.get();
+    }
+
+    public int getDroppedMessages() {
+        return droppedMessages.get();
+    }
+
+    /**
+     * When the last message was acknowledged by the broker. In-memory: resets on restart.
+     *
+     * @return the instant, or {@code null} when nothing was acknowledged yet
+     */
+    public Instant getLastMessageTime() {
+        return lastMessageTime.get();
     }
 }

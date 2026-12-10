@@ -51,6 +51,8 @@ quarkus:
       url: "https://dummy"
     "sbomer":
       url: "https://dummy"
+    "pnc":
+      url: "https://dummy"
 
   scheduler:
     enabled: false

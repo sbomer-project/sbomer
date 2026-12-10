@@ -27,6 +27,9 @@ smallrye:
 mp:
   messaging:
     incoming:
+      # The 'umb' runtime toggle (Unleash, SBOMER_FEATURE_UMB_ENABLED) pauses/resumes these channels at
+      # runtime; see org.jboss.sbomer.service.feature.sbom.features.umb.UmbState. Fully disabling UMB (no
+      # connection, no keystore) is done with sbomer.features.umb.enabled=false and a redeploy.
       errata:
         port: ${UMB_BROKER_PORT}
         # This is useful for dev, for prod correct value is provided with MP_ env variables
@@ -36,6 +39,13 @@ mp:
         enabled: ${sbomer.features.umb.enabled}
         client-options-name: umb
         failure-strategy: reject
+        pausable: true
+        # Keep retrying the connection (UMB may come back). NOTE: -1 does NOT mean "infinite" here --
+        # the first failure would end the retry chain -- so use the maximum attempt count. The interval
+        # is the maximum backoff, in SECONDS. These channel attributes govern reconnection; the Vert.x
+        # client options in AmqpUmbClientOptionProducer do not.
+        reconnect-attempts: 2147483647
+        reconnect-interval: 30
       builds:
         port: ${UMB_BROKER_PORT}
         # This is useful for dev, for prod correct value is provided with MP_ env variables
@@ -45,6 +55,9 @@ mp:
         enabled: ${sbomer.features.umb.enabled}
         client-options-name: umb
         failure-strategy: reject
+        pausable: true
+        reconnect-attempts: 2147483647
+        reconnect-interval: 30
 
     outgoing:
       finished:
@@ -54,8 +67,23 @@ mp:
         connector: smallrye-amqp
         enabled: ${sbomer.features.umb.enabled}
         client-options-name: umb
+        reconnect-attempts: 2147483647
+        reconnect-interval: 30
 
 quarkus:
+  messaging:
+    # The UMB channels' health must never fail liveness or readiness: an unreachable or hanging broker
+    # must not restart the pod or drop it from the Service endpoints, because generations work without
+    # UMB (SBOMER-604, FR-6.2). The broker state is reported through logs (UmbConnectionMonitor) and
+    # stats instead. This is build-time configuration.
+    health:
+      errata:
+        enabled: false
+      builds:
+        enabled: false
+      finished:
+        enabled: false
+
   application:
     version: ${buildNumber}
 
@@ -205,8 +233,20 @@ quarkus:
 sbomer:
   features:
     umb:
-      # Disable UMB feature entirely by default
+      # The single static UMB switch (env: SBOMER_FEATURES_UMB_ENABLED). When false: no AMQP channel is
+      # enabled, no connection, no keystore read, nothing is sent. Changing it requires a redeploy.
+      # The runtime (Unleash) part of the switch is the 'umb' toggle (env: SBOMER_FEATURE_UMB_ENABLED,
+      # default true); see UmbState.
       enabled: false
+      # Connection tuning (fail fast, never block generations) and the connection monitor interval.
+      # Reconnection itself is governed by the mp.messaging channel attributes (reconnect-attempts /
+      # reconnect-interval), not by the Vert.x client options.
+      connection:
+        connect-timeout: 5s
+      monitor-interval: 15s
+      # DEPRECATED: the producer now runs whenever UMB is active; kept for backwards compatibility only.
+      producer:
+        enabled: false
     kerberos:
       enabled: false
       errata:
@@ -248,6 +288,15 @@ sbomer:
 
       # The interval on which the scheduler will run.
       sync-interval: 15s
+
+    # The PNC deliverable analysis poller (SBOMER-604): completes analyses SBOMer started without
+    # relying on UMB messages. Only the leader instance polls.
+    analysis-poller:
+      enabled: true
+      interval: 30s
+      # How long an analysis may stay pending before it is failed as expired
+      timeout: 4h
+      batch-size: 50
 
   leader:
     # Duration in seconds that non-leaders will wait before trying to acquire leadership if no renewal occurs.

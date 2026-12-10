@@ -17,6 +17,8 @@
  */
 package org.jboss.sbomer.service.feature.sbom.config.features;
 
+import java.time.Duration;
+
 import io.smallrye.config.ConfigMapping;
 import io.smallrye.config.WithDefault;
 import io.smallrye.config.WithName;
@@ -29,12 +31,34 @@ import jakarta.enterprise.context.ApplicationScoped;
 @ConfigMapping(prefix = "sbomer.features.umb")
 public interface UmbConfig {
 
+    /**
+     * Connection tuning for the UMB AMQP client. A missing, refusing or hanging broker must fail fast and never block
+     * generations (SBOMER-604, NFR-002/NFR-003). Reconnection itself is governed by the
+     * {@code mp.messaging.*.reconnect-attempts} / {@code reconnect-interval} channel attributes, not by the Vert.x
+     * client options.
+     */
+    interface UmbConnectionConfig {
+        /**
+         * How long the AMQP client waits for the TCP connection to be established before giving up.
+         *
+         * @return the connect timeout
+         */
+        @WithDefault("5s")
+        @WithName("connect-timeout")
+        Duration connectTimeout();
+    }
+
     interface UmbProducerConfig {
         /**
          * Enables the UMB producer feature
          *
          * @return {@code true} if enabled, {@code false} otherwise
+         * @deprecated UMB usage is governed by the single {@code sbomer.features.umb.enabled} switch plus the
+         *             {@code umb} runtime toggle (SBOMER-604). The producer runs whenever UMB is active; this setting
+         *             is kept only for backwards compatibility with existing deployments and is no longer used as a
+         *             gate.
          */
+        @Deprecated(forRemoval = false)
         @WithDefault("false")
         @WithName("enabled")
         boolean isEnabled();
@@ -45,4 +69,11 @@ public interface UmbConfig {
     boolean isEnabled();
 
     UmbProducerConfig producer();
+
+    /**
+     * Connection tuning for the UMB AMQP client.
+     *
+     * @return the connection configuration
+     */
+    UmbConnectionConfig connection();
 }

@@ -60,6 +60,7 @@ import org.jboss.sbomer.service.feature.s3.S3StorageHandler;
 import org.jboss.sbomer.service.feature.sbom.atlas.AtlasHandler;
 import org.jboss.sbomer.service.feature.sbom.config.GenerationRequestControllerConfig;
 import org.jboss.sbomer.service.feature.sbom.features.umb.producer.NotificationService;
+import org.jboss.sbomer.service.feature.sbom.features.umb.producer.UmbNotificationExecutor;
 import org.jboss.sbomer.service.feature.sbom.k8s.model.GenerationRequest;
 import org.jboss.sbomer.service.feature.sbom.k8s.model.SbomGenerationPhase;
 import org.jboss.sbomer.service.feature.sbom.k8s.model.SbomGenerationStatus;
@@ -113,6 +114,10 @@ public abstract class AbstractController implements Reconciler<GenerationRequest
     @Inject
     @Setter
     NotificationService notificationService;
+
+    @Inject
+    @Setter
+    UmbNotificationExecutor umbNotificationExecutor;
 
     @Inject
     S3StorageHandler s3LogHandler;
@@ -583,15 +588,20 @@ public abstract class AbstractController implements Reconciler<GenerationRequest
     }
 
     public void performPost(List<Sbom> sboms) {
-        CompletableFuture<Void> publishToUmb = CompletableFuture.runAsync(() -> {
+        // The UMB notification is fire-and-forget (D-023): a missing, refusing or hanging broker must never
+        // block, delay or fail a generation. It runs on a dedicated bounded executor, exceptions are contained
+        // there, and the generation outcome depends only on manifest storage and the Atlas upload.
+        final List<String> sbomIds = sboms.stream().map(Sbom::getId).collect(Collectors.toList());
+
+        umbNotificationExecutor.execute(() -> {
             try {
                 notificationService.notifyCompleted(sboms);
             } catch (FeatureDisabledException e) {
-                log.warn(e.getMessage(), e);
+                // Being disabled is an expected state, not an error
+                log.debug("Not sending UMB notification for SBOMs '{}': {}", sbomIds, e.getMessage());
+            } catch (Exception e) {
+                log.warn("Failed to send UMB notification for SBOMs '{}': {}", sbomIds, e.getMessage(), e);
             }
-        }).exceptionally(e -> {
-            log.error("An error occurred while sending UMB notification", e);
-            throw new ApplicationException("UMB notification failed: {}", e.getMessage(), e);
         });
 
         CompletableFuture<Void> uploadToAtlas = CompletableFuture.runAsync(() -> {
@@ -606,11 +616,11 @@ public abstract class AbstractController implements Reconciler<GenerationRequest
         });
 
         try {
-            // Wait for all tasks to be done
-            CompletableFuture.allOf(publishToUmb, uploadToAtlas).join();
+            // Wait for the Atlas upload to be done; UMB is not awaited (see above)
+            uploadToAtlas.join();
         } catch (CompletionException e) {
             throw new ApplicationException(
-                    "Manifest was generated successfully, but at least one of the post-generation tasks did not finish successfully: {}",
+                    "Manifest was generated successfully, but the Atlas upload did not finish successfully: {}",
                     e.getMessage(),
                     e);
         }

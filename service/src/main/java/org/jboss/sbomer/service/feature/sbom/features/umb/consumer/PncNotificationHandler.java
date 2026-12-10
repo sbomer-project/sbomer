@@ -39,11 +39,11 @@ import org.jboss.sbomer.core.features.sbom.config.runtime.DefaultProcessorConfig
 import org.jboss.sbomer.core.features.sbom.config.runtime.GeneratorConfig;
 import org.jboss.sbomer.core.features.sbom.config.runtime.ProductConfig;
 import org.jboss.sbomer.core.features.sbom.enums.GenerationRequestType;
-import org.jboss.sbomer.core.features.sbom.enums.GenerationResult;
 import org.jboss.sbomer.core.features.sbom.enums.GeneratorType;
 import org.jboss.sbomer.core.features.sbom.enums.RequestEventStatus;
 import org.jboss.sbomer.core.features.sbom.utils.ObjectMapperProvider;
 import org.jboss.sbomer.service.feature.sbom.config.features.UmbConfig;
+import org.jboss.sbomer.service.feature.sbom.features.analysis.DeliverableAnalysisCompletionService;
 import org.jboss.sbomer.service.feature.sbom.features.umb.consumer.model.PncBuildNotificationMessageBody;
 import org.jboss.sbomer.service.feature.sbom.features.umb.consumer.model.PncDelAnalysisNotificationMessageBody;
 import org.jboss.sbomer.service.feature.sbom.k8s.model.GenerationRequest;
@@ -71,9 +71,12 @@ import lombok.extern.slf4j.Slf4j;
  * Handler for PNC build notifications.
  *
  * @author Marek Goldmann
+ * @deprecated UMB is being decommissioned (SBOMER-503). This code is disabled rather than removed and is active only
+ *             when {@code sbomer.features.umb.enabled} and the {@code umb} runtime toggle are on.
  */
 @ApplicationScoped
 @Slf4j
+@Deprecated(forRemoval = false)
 public class PncNotificationHandler {
 
     @Inject
@@ -83,13 +86,16 @@ public class PncNotificationHandler {
     KubernetesClient kubernetesClient;
 
     @Inject
-    SbomGenerationRequestRepository sbomGenerationRequestRepository;
-
-    @Inject
     RequestEventRepository requestEventRepository;
 
     @Inject
     SbomService sbomService;
+
+    @Inject
+    SbomGenerationRequestRepository sbomGenerationRequestRepository;
+
+    @Inject
+    DeliverableAnalysisCompletionService completionService;
 
     @Inject
     @RestClient
@@ -208,8 +214,8 @@ public class PncNotificationHandler {
             return;
         }
 
-        List<SbomGenerationRequest> pendingRequests = SbomGenerationRequest
-                .findPendingRequests(messageBody.getOperationId());
+        List<SbomGenerationRequest> pendingRequests = sbomGenerationRequestRepository
+                .findPendingOperationRequests(messageBody.getOperationId());
 
         log.debug("Found {} pending requests for operation '{}'", pendingRequests.size(), messageBody.getOperationId());
 
@@ -228,7 +234,7 @@ public class PncNotificationHandler {
                         pendingRequests.size(),
                         lastId);
 
-                failOperationRequest(lastId);
+                completionService.completeFailure(lastId, "Deliverable analyzer operation failed in PNC");
             }
 
             // If there are no pending requests, we just ignore the message.
@@ -242,28 +248,30 @@ public class PncNotificationHandler {
                 "Triggering automated SBOM generation for PNC deliverable analyzer operation '{}' ...",
                 messageBody.getOperationId());
 
-        SbomGenerationRequest pendingRequest = null;
-
-        // If there are no pending generation requests, create a new ConfigMap
+        // We started this analysis ourselves: complete the pending request through the shared completion
+        // service. It keeps the pending request's stored configuration (deliverable URLs, product processors)
+        // and hands it to the scheduler, exactly like the poller would (D-018). The UMB event is ignored in
+        // favour of the request event that started the analysis.
         if (!pendingRequests.isEmpty()) {
-            // Get the oldest pending generation request and create a new ConfigMap with the existing id
-            pendingRequest = pendingRequests.get(0);
-            // If we have a pending request, use that request event instead and ignore the one from UMB
-            RequestEvent requestEventToIgnore = requestEvent;
-            requestEvent = pendingRequest.getRequest();
+            SbomGenerationRequest pendingRequest = pendingRequests.get(0);
+
+            boolean claimed = completionService.completeSuccess(pendingRequest.getId());
+
             ignoreRequestEvent(
-                    requestEventToIgnore,
-                    "Operation belongs to previous request event " + requestEvent.getId() + ". Ignoring UMB event: "
-                            + requestEventToIgnore.getId());
-        } else {
-            // Update the requestEvent with the requestConfig
-            // Leave original request event if related to pending request event
-            requestEvent = addPncOperationRequestConfig(requestEvent, String.valueOf(messageBody.getOperationId()));
+                    requestEvent,
+                    claimed ? "Operation belongs to previous request event " + pendingRequest.getRequest().getId()
+                            + ". Completed by the deliverable analysis completion service. Ignoring UMB event: "
+                            + requestEvent.getId()
+                            : "Operation was already completed for pending request " + pendingRequest.getId()
+                                    + ". Ignoring UMB event: " + requestEvent.getId());
+            return;
         }
 
-        // A null pendingRequest getting passed would lead to a new configmap, and lead it to
-        // get synced with the UMB request event
-        GenerationRequest req = createDelAnalysisGenerationRequest(messageBody, pendingRequest);
+        // An analysis SBOMer did not start itself: legacy behaviour, create a new generation directly from the
+        // message. This only happens while UMB is on (D-019).
+        requestEvent = addPncOperationRequestConfig(requestEvent, String.valueOf(messageBody.getOperationId()));
+
+        GenerationRequest req = createDelAnalysisGenerationRequest(messageBody);
         SbomGenerationRequest sbomGenerationRequest = SbomGenerationRequest.sync(requestEvent, req);
 
         log.info("GenerationRequest created: {}", sbomGenerationRequest.getId());
@@ -296,25 +304,14 @@ public class PncNotificationHandler {
                 PncOperationRequestConfig.builder().withOperationId(operationId).build());
     }
 
-    @Transactional
-    protected void failOperationRequest(String id) {
-        SbomGenerationRequest pendingRequest = sbomGenerationRequestRepository.findById(id);
-
-        pendingRequest.setStatus(SbomGenerationStatus.FAILED);
-        pendingRequest.setResult(GenerationResult.ERR_GENERAL);
-        pendingRequest.setReason("Deliverable analyzer operation failed in PNC");
-
-        // Save the status update
-        sbomGenerationRequestRepository.save(pendingRequest);
-    }
-
-    private GenerationRequest createDelAnalysisGenerationRequest(
-            PncDelAnalysisNotificationMessageBody messageBody,
-            SbomGenerationRequest pendingRequest) {
-
-        // Given that a pending request event could now belong to an advisory, the config that belongs to it
-        // would not reflect the operation, so we create an operation config based on the umb message for
-        // either case of pendingRequest being null or not
+    /**
+     * Creates a new generation request for a finished analysis that SBOMer did not start itself (the legacy UMB path,
+     * D-019). The default processor configuration is used.
+     */
+    private GenerationRequest createDelAnalysisGenerationRequest(PncDelAnalysisNotificationMessageBody messageBody) {
+        log.info(
+                "No pending requests found for operation {}, creating a new one from the UMB message body!",
+                messageBody.getOperationId());
 
         // Create a ProductConfig
         ProductConfig productConfig = ProductConfig.builder()
@@ -330,40 +327,17 @@ public class PncNotificationHandler {
                 .build();
         SbomerConfigProvider.getInstance().adjust(operationConfig);
 
-        GenerationRequest generationRequest;
-        if (pendingRequest == null) {
-            log.info(
-                    "No pending requests found for operation {}, creating a new one from the UMB message body!",
-                    messageBody.getOperationId());
+        GenerationRequest generationRequest = new GenerationRequestBuilder(GenerationRequestType.OPERATION)
+                .withIdentifier(messageBody.getOperationId())
+                .withStatus(SbomGenerationStatus.INITIALIZED)
+                .build();
 
-            generationRequest = new GenerationRequestBuilder(GenerationRequestType.OPERATION)
-                    .withIdentifier(messageBody.getOperationId())
-                    .withStatus(SbomGenerationStatus.INITIALIZED)
-                    .build();
-
-            try {
-                generationRequest.setConfig(ObjectMapperProvider.yaml().writeValueAsString(operationConfig));
-            } catch (JsonProcessingException e) {
-                throw new ApplicationException("Unable to serialize provided configuration into YAML", e);
-            }
-        } else {
-            log.info(
-                    "Pending requests found for operation {}, reusing the existing id {}!",
-                    messageBody.getOperationId(),
-                    pendingRequest.getId());
-
-            generationRequest = new GenerationRequestBuilder(GenerationRequestType.OPERATION)
-                    .withIdentifier(messageBody.getOperationId())
-                    .withStatus(SbomGenerationStatus.INITIALIZED)
-                    .withId(pendingRequest.getId())
-                    .build();
-
-            try {
-                generationRequest.setConfig(ObjectMapperProvider.yaml().writeValueAsString(operationConfig));
-            } catch (JsonProcessingException e) {
-                throw new ApplicationException("Unable to serialize provided configuration into YAML", e);
-            }
+        try {
+            generationRequest.setConfig(ObjectMapperProvider.yaml().writeValueAsString(operationConfig));
+        } catch (JsonProcessingException e) {
+            throw new ApplicationException("Unable to serialize provided configuration into YAML", e);
         }
+
         return generationRequest;
     }
 

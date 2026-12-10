@@ -49,6 +49,7 @@ public class FeatureFlags implements UnleashSubscriber {
     public static final String TOGGLE_S3_STORAGE = "s3-storage";
 
     // UMB notifications
+    public static final String TOGGLE_UMB = "umb";
     public static final String TOGGLE_NOTIFY_CONTAINERIMAGE = "notify-containerimage";
     public static final String TOGGLE_NOTIFY_BUILD = "notify-build";
     public static final String TOGGLE_NOTIFY_OPERATION = "notify-operation";
@@ -94,6 +95,9 @@ public class FeatureFlags implements UnleashSubscriber {
 
     @ConfigProperty(name = "SBOMER_FEATURE_S3_STORAGE_ENABLED", defaultValue = "false")
     boolean s3StorageEnabled;
+
+    @ConfigProperty(name = "SBOMER_FEATURE_UMB_ENABLED", defaultValue = "true")
+    boolean umbEnabled;
 
     @ConfigProperty(name = "SBOMER_FEATURE_NOTIFY_CONTAINERIMAGE_ENABLED", defaultValue = "false")
     boolean notifyContainerImage;
@@ -152,6 +156,17 @@ public class FeatureFlags implements UnleashSubscriber {
      */
     public boolean isDryRun() {
         return unleash.isEnabled(TOGGLE_DRY_RUN, false);
+    }
+
+    /**
+     * Returns {@code true} if the UMB integration is enabled at runtime. This is the runtime (Unleash) part of the
+     * single UMB switch; the effective state also requires the static {@code sbomer.features.umb.enabled} configuration
+     * to be on, see {@code UmbState#isActive()}.
+     *
+     * @return {@code true} if the UMB runtime toggle is on, {@code false} otherwise
+     */
+    public boolean umbEnabled() {
+        return unleash.isEnabled(TOGGLE_UMB, umbEnabled);
     }
 
     /**
@@ -333,6 +348,7 @@ public class FeatureFlags implements UnleashSubscriber {
         for (String toggleName : Set.of(
                 TOGGLE_DRY_RUN,
                 TOGGLE_S3_STORAGE,
+                TOGGLE_UMB,
                 TOGGLE_NOTIFY_CONTAINERIMAGE,
                 TOGGLE_NOTIFY_BUILD,
                 TOGGLE_NOTIFY_OPERATION,
@@ -353,11 +369,15 @@ public class FeatureFlags implements UnleashSubscriber {
                 TOGGLE_BREW_RPM_CBOM,
                 TOGGLE_GENERIC_COMPONENT_PURL_VERSION_REGEX)) {
             FeatureToggle toggle = toggleResponse.getToggleCollection().getToggle(toggleName);
-            Boolean previousValue = toggleValues.put(toggleName, toggle.isEnabled());
 
-            if (previousValue == null || previousValue != toggle.isEnabled()) {
-                log.info("Feature toggle {} was just {}", toggleName, toggle.isEnabled() ? "enabled" : "disabled");
-                bus.publish(EVENT_NAME, Map.of(toggleName, toggle.isEnabled()));
+            // A toggle that does not exist (yet) on the Unleash server resolves to null; treat it as
+            // disabled rather than failing the whole update loop
+            boolean enabled = toggle != null && toggle.isEnabled();
+            Boolean previousValue = toggleValues.put(toggleName, enabled);
+
+            if (previousValue == null || previousValue != enabled) {
+                log.info("Feature toggle {} was just {}", toggleName, enabled ? "enabled" : "disabled");
+                bus.publish(EVENT_NAME, Map.of(toggleName, enabled));
             }
         }
 

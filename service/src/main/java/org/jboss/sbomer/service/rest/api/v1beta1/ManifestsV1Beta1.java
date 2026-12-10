@@ -34,6 +34,7 @@ import org.jboss.sbomer.core.errors.NotFoundException;
 import org.jboss.sbomer.core.features.sbom.rest.Page;
 import org.jboss.sbomer.core.utils.PaginationParameters;
 import org.jboss.sbomer.service.feature.FeatureFlags;
+import org.jboss.sbomer.service.feature.sbom.features.umb.UmbState;
 import org.jboss.sbomer.service.feature.sbom.model.Sbom;
 import org.jboss.sbomer.service.feature.sbom.service.SbomService;
 import org.jboss.sbomer.service.rest.mapper.V1Beta1Mapper;
@@ -74,6 +75,9 @@ public class ManifestsV1Beta1 {
 
     @Inject
     FeatureFlags featureFlags;
+
+    @Inject
+    UmbState umbState;
 
     @GET
     @Operation(summary = "Search manifests", description = "List paginated manifests using RSQL advanced search.")
@@ -214,13 +218,26 @@ public class ManifestsV1Beta1 {
             description = "Requested manifest could not be found",
             content = @Content(mediaType = MediaType.APPLICATION_JSON))
     @APIResponse(
+            responseCode = "503",
+            description = "UMB notifications are disabled or SBOMer is running in dry-run mode",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON))
+    @APIResponse(
             responseCode = "500",
             description = "Internal server error",
             content = @Content(mediaType = MediaType.APPLICATION_JSON))
     public Response notify(@PathParam("id") String sbomId) {
         if (featureFlags.isDryRun()) {
             log.warn("Skipping notification for manifest '{}' because of SBOMer running in dry-run mode", sbomId);
-            return Response.status(Status.SERVICE_UNAVAILABLE).build();
+            return Response.status(Status.SERVICE_UNAVAILABLE)
+                    .entity(ErrorResponse.builder().message("SBOMer running in dry-run mode, nothing was sent").build())
+                    .build();
+        }
+
+        if (!umbState.isActive()) {
+            log.warn("Skipping notification for manifest '{}' because UMB notifications are disabled", sbomId);
+            return Response.status(Status.SERVICE_UNAVAILABLE)
+                    .entity(ErrorResponse.builder().message("UMB notifications are disabled; nothing was sent").build())
+                    .build();
         }
 
         Sbom sbom = sbomService.get(sbomId);

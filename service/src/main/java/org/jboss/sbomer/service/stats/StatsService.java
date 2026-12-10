@@ -21,10 +21,12 @@ import java.lang.management.ManagementFactory;
 import java.time.Duration;
 
 import org.eclipse.microprofile.config.ConfigProvider;
-import org.jboss.sbomer.service.feature.sbom.config.features.UmbConfig;
+import org.jboss.sbomer.service.feature.sbom.features.umb.UmbConnectionMonitor;
 import org.jboss.sbomer.service.feature.sbom.features.umb.consumer.AmqpMessageConsumer;
 import org.jboss.sbomer.service.feature.sbom.features.umb.producer.AmqpMessageProducer;
+import org.jboss.sbomer.service.feature.sbom.features.umb.producer.UmbNotificationExecutor;
 import org.jboss.sbomer.service.feature.sbom.model.Stats;
+import org.jboss.sbomer.service.feature.sbom.model.Stats.Connection;
 import org.jboss.sbomer.service.feature.sbom.model.Stats.Deployment;
 import org.jboss.sbomer.service.feature.sbom.model.Stats.ErrataConsumer;
 import org.jboss.sbomer.service.feature.sbom.model.Stats.GenerationRequestStats;
@@ -50,7 +52,10 @@ public class StatsService {
     SbomService sbomService;
 
     @Inject
-    UmbConfig umbConfig;
+    UmbConnectionMonitor connectionMonitor;
+
+    @Inject
+    UmbNotificationExecutor umbNotificationExecutor;
 
     private long getUptimeMillis() {
         return ManagementFactory.getRuntimeMXBean().getUptime();
@@ -82,30 +87,44 @@ public class StatsService {
     public Stats getStats() {
         long uptimeMillis = getUptimeMillis();
 
-        Messaging messaging = null;
+        // The consumer stats (and the last message times) come from the database, so they are reported even
+        // when UMB is disabled: they are the historical signal used to decide when PNC and Errata stopped
+        // publishing, which is when the UMB flag gets turned off (D-014). The producer stats are in-memory
+        // (zero after a restart with UMB disabled); they are always reported so that consumers of the stats
+        // (e.g. the UI) can rely on the shape.
+        Messaging.MessagingBuilder messagingBuilder = Messaging.builder()
+                .withPncConsumer(
+                        PncConsumer.builder()
+                                .withProcessed(messageConsumer.getPncProcessedMessages())
+                                .withReceived(messageConsumer.getPncReceivedMessages())
+                                .withSkipped(messageConsumer.getPncSkippedMessages())
+                                .withLastMessageTime(messageConsumer.getLastPncMessageTime())
+                                .build())
+                .withErrataConsumer(
+                        ErrataConsumer.builder()
+                                .withProcessed(messageConsumer.getErrataProcessedMessages())
+                                .withReceived(messageConsumer.getErrataReceivedMessages())
+                                .withSkipped(messageConsumer.getErrataSkippedMessages())
+                                .withLastMessageTime(messageConsumer.getLastErrataMessageTime())
+                                .build());
 
-        if (umbConfig.isEnabled()) {
-            messaging = Messaging.builder()
-                    .withPncConsumer(
-                            PncConsumer.builder()
-                                    .withProcessed(messageConsumer.getPncProcessedMessages())
-                                    .withReceived(messageConsumer.getPncReceivedMessages())
-                                    .withSkipped(messageConsumer.getPncSkippedMessages())
-                                    .build())
-                    .withErrataConsumer(
-                            ErrataConsumer.builder()
-                                    .withProcessed(messageConsumer.getErrataProcessedMessages())
-                                    .withReceived(messageConsumer.getErrataReceivedMessages())
-                                    .withSkipped(messageConsumer.getErrataSkippedMessages())
-                                    .build())
+        messagingBuilder
+                .withProducer(
+                        Producer.builder()
+                                .withAcked(messageProducer.getAckedMessages())
+                                .withNacked(messageProducer.getNackedMessages())
+                                .withDropped(
+                                        messageProducer.getDroppedMessages()
+                                                + umbNotificationExecutor.getDroppedNotifications().get())
+                                .withLastMessageTime(messageProducer.getLastMessageTime())
+                                .build())
+                .withConnection(
+                        Connection.builder()
+                                .withState(connectionMonitor.getState().name().toLowerCase())
+                                .withSince(connectionMonitor.getSince())
+                                .build());
 
-                    .withProducer(
-                            Producer.builder()
-                                    .withAcked(messageProducer.getAckedMessages())
-                                    .withNacked(messageProducer.getNackedMessages())
-                                    .build())
-                    .build();
-        }
+        Messaging messaging = messagingBuilder.build();
 
         return Stats.builder()
                 .withVersion(

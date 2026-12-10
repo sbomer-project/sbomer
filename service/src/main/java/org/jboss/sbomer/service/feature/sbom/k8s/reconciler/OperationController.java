@@ -173,6 +173,19 @@ public class OperationController extends AbstractController {
         return OtelHelper
                 .withSpan(this.getClass(), ".reconcile-scheduled", attributes, MDC.getCopyOfContextMap(), () -> {
 
+                    // D-018B: when the configuration already contains the deliverable URLs (an analysis
+                    // SBOMer started itself, completed by the poller or a UMB message), there is nothing to
+                    // initialize: skip straight to INITIALIZED so the generate TaskRuns can start. Without
+                    // this, the request would wait forever for an init TaskRun that is never created.
+                    OperationConfig config = generationRequest.getConfig(OperationConfig.class);
+                    if (config != null && config.getDeliverableUrls() != null
+                            && !config.getDeliverableUrls().isEmpty()) {
+                        log.debug(
+                                "Configuration of '{}' already contains deliverable URLs, skipping the initialization phase",
+                                generationRequest.getName());
+                        return updateRequest(generationRequest, SbomGenerationStatus.INITIALIZED, null, null);
+                    }
+
                     TaskRun initTaskRun = findTaskRun(secondaryResources, SbomGenerationPhase.OPERATIONINIT);
 
                     if (initTaskRun == null) {

@@ -33,8 +33,8 @@ import org.jboss.sbomer.service.feature.FeatureFlags;
 import org.jboss.sbomer.service.feature.errors.FeatureDisabledException;
 import org.jboss.sbomer.service.feature.sbom.config.SbomerConfig;
 import org.jboss.sbomer.service.feature.sbom.config.features.ProductConfig;
-import org.jboss.sbomer.service.feature.sbom.config.features.UmbConfig;
 import org.jboss.sbomer.service.feature.sbom.features.umb.NotificationException;
+import org.jboss.sbomer.service.feature.sbom.features.umb.UmbState;
 import org.jboss.sbomer.service.feature.sbom.features.umb.producer.model.Build;
 import org.jboss.sbomer.service.feature.sbom.features.umb.producer.model.Build.BuildSystem;
 import org.jboss.sbomer.service.feature.sbom.features.umb.producer.model.GenerationFinishedMessageBody;
@@ -56,7 +56,10 @@ import lombok.extern.slf4j.Slf4j;
  * Service implementation responsible for the notification of completed SBOMs.
  *
  * @author Andrea Vibelli
+ * @deprecated UMB is being decommissioned (SBOMER-503). This code is disabled rather than removed and is active only
+ *             when {@code sbomer.features.umb.enabled} and the {@code umb} runtime toggle are on.
  */
+@Deprecated(forRemoval = false)
 @ApplicationScoped
 @Slf4j
 public class NotificationService {
@@ -71,7 +74,7 @@ public class NotificationService {
     FeatureFlags featureFlags;
 
     @Inject
-    UmbConfig umbConfig;
+    UmbState umbState;
 
     @Inject
     AmqpMessageProducer amqpMessageProducer;
@@ -85,13 +88,9 @@ public class NotificationService {
                     "SBOMer running in dry-run mode, notification service won't send the notification");
         }
 
-        if (!umbConfig.isEnabled()) {
+        if (!umbState.isActive()) {
             throw new FeatureDisabledException(
-                    "UMB feature disabled, notification service won't send the notification");
-        }
-
-        if (!umbConfig.producer().isEnabled()) {
-            throw new FeatureDisabledException("UMB feature to produce notification messages disabled");
+                    "UMB notifications are disabled, notification service won't send the notification");
         }
 
         if (sboms == null || sboms.isEmpty()) {

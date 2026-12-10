@@ -17,6 +17,8 @@
  */
 package org.jboss.sbomer.core.dto.v1beta1;
 
+import java.time.Instant;
+
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 
 @Schema(name = "V1Beta1StatsRecord")
@@ -38,15 +40,21 @@ public record V1Beta1StatsRecord(V1Beta1StatsMessagingRecord messaging, V1Beta1S
     }
 
     public record V1Beta1StatsMessagingRecord(V1Beta1StatsMessagingPncConsumerRecord pncConsumer,
-            V1Beta1StatsMessagingErrataConsumerRecord errataConsumer, V1Beta1StatsMessagingProducerRecord producer) {
+            V1Beta1StatsMessagingErrataConsumerRecord errataConsumer, V1Beta1StatsMessagingProducerRecord producer,
+            V1Beta1StatsConnectionRecord connection) {
     }
 
-    public record V1Beta1StatsMessagingPncConsumerRecord(long received, long processed, long skipped) {
+    public record V1Beta1StatsConnectionRecord(String state, Instant since) {
     }
 
-    public record V1Beta1StatsMessagingErrataConsumerRecord(long received, long processed, long skipped) {
+    public record V1Beta1StatsMessagingPncConsumerRecord(long received, long processed, long skipped,
+            Instant lastMessageTime) {
     }
 
-    public record V1Beta1StatsMessagingProducerRecord(long nacked, long acked) {
+    public record V1Beta1StatsMessagingErrataConsumerRecord(long received, long processed, long skipped,
+            Instant lastMessageTime) {
+    }
+
+    public record V1Beta1StatsMessagingProducerRecord(long nacked, long acked, long dropped, Instant lastMessageTime) {
     }
 }

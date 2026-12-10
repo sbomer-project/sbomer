@@ -52,6 +52,7 @@ import org.jboss.sbomer.service.feature.sbom.service.SbomGenerationRequestReposi
 import org.jboss.sbomer.service.test.PncWireMock;
 import org.jboss.sbomer.service.test.utils.AmqpMessageHelper;
 import org.jboss.sbomer.service.test.utils.umb.TestUmbProfile;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -59,6 +60,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import io.fabric8.kubernetes.client.KubernetesClient;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.WithTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
@@ -96,6 +98,14 @@ class PncBuildTest {
     @Inject
     @Connector("smallrye-in-memory")
     InMemoryConnector connector;
+
+    @BeforeEach
+    void warmUpRepository() {
+        // The repository bean is created lazily; creating it needs an active transaction (its @PostConstruct
+        // initializes RSQL criteria through the EntityManager). Without this, the first Awaitility poll on the
+        // test thread can race the asynchronous message processing and fail with ContextNotActiveException.
+        QuarkusTransaction.requiringNew().run(() -> sbomGenerationRequestRepository.listByIdentifier("warm-up"));
+    }
 
     @Test
     void testUMBProducerPNCBuild() throws Exception {
@@ -275,18 +285,21 @@ class PncBuildTest {
 
         ArgumentCaptor<RequestEvent> requestEventArgumentCaptor = ArgumentCaptor.forClass(RequestEvent.class);
 
+        // D-018: with a pending request, the completion goes through the shared completion service: the request
+        // keeps its stored configuration and moves to NEW, for the scheduler to pick up -- no ConfigMap is
+        // created directly anymore
         Awaitility.await().atMost(10, TimeUnit.SECONDS).pollInterval(1, TimeUnit.SECONDS).until(() -> {
             SbomGenerationRequest updated = sbomGenerationRequestRepository.findById(TEST_SBOM_REQUEST_ID);
 
-            return updated != null && updated.getStatus().equals(SbomGenerationStatus.INITIALIZED);
+            return updated != null && updated.getStatus().equals(SbomGenerationStatus.NEW);
         });
 
         // Verify we handled a message
         verify(handler, times(1)).handle(requestEventArgumentCaptor.capture());
 
-        // Check if the sbom generation request is now initialized and ready to be picked up
+        // Check if the sbom generation request is now ready to be scheduled
         SbomGenerationRequest updatedRequest = sbomGenerationRequestRepository.findById(TEST_SBOM_REQUEST_ID);
-        assertEquals(SbomGenerationStatus.INITIALIZED, updatedRequest.getStatus());
+        assertEquals(SbomGenerationStatus.NEW, updatedRequest.getStatus());
 
         // Check if the initial event request is the same as the one that ends up attached to the sbom generation
         // request

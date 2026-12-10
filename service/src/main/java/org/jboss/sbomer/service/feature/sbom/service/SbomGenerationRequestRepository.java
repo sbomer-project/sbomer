@@ -21,6 +21,7 @@ import java.util.List;
 
 import org.jboss.sbomer.core.errors.NotFoundException;
 import org.jboss.sbomer.core.features.sbom.enums.GenerationRequestType;
+import org.jboss.sbomer.service.feature.sbom.k8s.model.SbomGenerationStatus;
 import org.jboss.sbomer.service.feature.sbom.model.Sbom;
 import org.jboss.sbomer.service.feature.sbom.model.SbomGenerationRequest;
 import org.jboss.sbomer.service.rest.criteria.CriteriaAwareRepository;
@@ -61,6 +62,23 @@ public class SbomGenerationRequestRepository extends CriteriaAwareRepository<Sbo
     public SbomGenerationRequest save(SbomGenerationRequest generationRequest) {
         persistAndFlush(generationRequest);
         return generationRequest;
+    }
+
+    /**
+     * Finds the pending ({@code NO_OP}) operation requests for the given deliverable analyzer operation, oldest first.
+     * Used by the UMB handler and the deliverable analysis poller to find the requests an operation belongs to
+     * (SBOMER-604).
+     *
+     * @param operationId the deliverable analyzer operation id
+     * @return the pending requests, oldest first
+     */
+    @Transactional
+    public List<SbomGenerationRequest> findPendingOperationRequests(String operationId) {
+        return find(
+                "type = ?1 and identifier = ?2 and status = ?3 order by creationTime asc",
+                GenerationRequestType.OPERATION,
+                operationId,
+                SbomGenerationStatus.NO_OP).list();
     }
 
     @Transactional
