@@ -117,6 +117,7 @@ variables:
     reports:
       junit:
         - "**/target/surefire-reports/**/*.xml"
+        - "**/target/failsafe-reports/**/*.xml"
 
 build:
   extends: .maven
