@@ -1,4 +1,5 @@
 * xref:index.adoc[User Guide]
+** xref:triggering-generations.adoc[]
 // ** xref:processors/index.adoc[]
 // *** xref:processors/default.adoc[]
 // *** xref:processors/redhat-product.adoc[]

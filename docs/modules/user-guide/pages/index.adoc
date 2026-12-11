@@ -3,6 +3,9 @@
 Welcome to SBOMer user guide! Here you will learn how to use SBOMer and
 its features.
 
+New to SBOMer? Start with xref:triggering-generations.adoc[Triggering manifest generation] to
+request your first SBOM through the REST API.
+
 == Main Concepts
 
 Within SBOMer we can define a few concepts. It may be beneficial to become familiar with them.

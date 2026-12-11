@@ -3,7 +3,7 @@
 
 Type:: `{config-slug}`
 
-This configuration is typically to be used when ZIPs are created outside of PNC builds, e.g. in Jenkins. A new deliverable analysis can be triggered for the specified ZIPs and for a particular milestone. SBOMer will generate the ZIP SBOMs upon receival of the corresponding successful deliverable analysis operation notification.
+This configuration is typically to be used when ZIPs are created outside of PNC builds, e.g. in Jenkins. A new deliverable analysis can be triggered for the specified ZIPs and for a particular milestone. SBOMer polls PNC until the analysis operation finishes (with a 4-hour limit) and generates the ZIP SBOMs afterwards.
 
 NOTE: The `{config-slug}` configuration can be used for PNC-built ZIPs as well!
 
