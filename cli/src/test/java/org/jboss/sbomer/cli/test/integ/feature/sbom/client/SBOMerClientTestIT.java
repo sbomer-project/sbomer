@@ -29,8 +29,8 @@ import java.util.Map;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.jboss.sbomer.cli.feature.sbom.client.SBOMerClient;
 import org.jboss.sbomer.cli.test.integ.feature.sbom.client.SBOMerClientTestIT.CustomSbomerProfile;
-import org.jboss.sbomer.core.dto.v1alpha3.SbomGenerationRequestRecord;
-import org.jboss.sbomer.core.dto.v1alpha3.SbomRecord;
+import org.jboss.sbomer.core.dto.v1beta1.V1Beta1GenerationRecord;
+import org.jboss.sbomer.core.dto.v1beta1.V1Beta1ManifestRecord;
 import org.jboss.sbomer.core.errors.ErrorResponse;
 import org.jboss.sbomer.core.features.sbom.rest.Page;
 import org.jboss.sbomer.core.utils.PaginationParameters;
@@ -76,14 +76,14 @@ class SBOMerClientTestIT {
     void testGetValidSbom() {
         Response response = client.getById("123", "123");
         assertEquals(Status.OK.getStatusCode(), response.getStatus());
-        SbomRecord sbom = response.readEntity(SbomRecord.class);
+        V1Beta1ManifestRecord sbom = response.readEntity(V1Beta1ManifestRecord.class);
         assertNotNull(sbom);
         assertNotNull(sbom.sbom());
         assertEquals("123", sbom.id());
         assertEquals("QUARKUS", sbom.identifier());
-        assertNotNull(sbom.generationRequest());
-        assertEquals("AABBCC", sbom.generationRequest().id());
-        assertEquals("QUARKUS", sbom.generationRequest().identifier());
+        assertNotNull(sbom.generation());
+        assertEquals("AABBCC", sbom.generation().id());
+        assertEquals("QUARKUS", sbom.generation().identifier());
     }
 
     @Test
@@ -104,10 +104,10 @@ class SBOMerClientTestIT {
             String json = response.readEntity(String.class);
             ObjectMapper objectMapper = new ObjectMapper();
             objectMapper.registerModule(new JavaTimeModule());
-            TypeReference<Page<SbomRecord>> typeReference = new TypeReference<>() {
+            TypeReference<Page<V1Beta1ManifestRecord>> typeReference = new TypeReference<>() {
             };
             try {
-                Page<SbomRecord> sboms = objectMapper.readValue(json, typeReference);
+                Page<V1Beta1ManifestRecord> sboms = objectMapper.readValue(json, typeReference);
                 assertNotNull(sboms);
                 assertEquals("123", sboms.getContent().iterator().next().id());
                 assertEquals("QUARKUS", sboms.getContent().iterator().next().identifier());
@@ -129,14 +129,14 @@ class SBOMerClientTestIT {
             String json = response.readEntity(String.class);
             ObjectMapper objectMapper = new ObjectMapper();
             objectMapper.registerModule(new JavaTimeModule());
-            TypeReference<Page<SbomRecord>> typeReference = new TypeReference<>() {
+            TypeReference<Page<V1Beta1ManifestRecord>> typeReference = new TypeReference<>() {
             };
             try {
-                Page<SbomRecord> sboms = objectMapper.readValue(json, typeReference);
+                Page<V1Beta1ManifestRecord> sboms = objectMapper.readValue(json, typeReference);
                 assertNotNull(sboms);
                 assertEquals("123", sboms.getContent().iterator().next().id());
                 assertEquals("QUARKUS", sboms.getContent().iterator().next().identifier());
-                assertEquals("QUARKUS", sboms.getContent().iterator().next().generationRequest().identifier());
+                assertEquals("QUARKUS", sboms.getContent().iterator().next().generation().identifier());
 
             } catch (JsonProcessingException e) {
                 fail(e.getMessage());
@@ -158,10 +158,10 @@ class SBOMerClientTestIT {
             String json = response.readEntity(String.class);
             ObjectMapper objectMapper = new ObjectMapper();
             objectMapper.registerModule(new JavaTimeModule());
-            TypeReference<Page<SbomGenerationRequestRecord>> typeReference = new TypeReference<>() {
+            TypeReference<Page<V1Beta1GenerationRecord>> typeReference = new TypeReference<>() {
             };
             try {
-                Page<SbomGenerationRequestRecord> sbomRequests = objectMapper.readValue(json, typeReference);
+                Page<V1Beta1GenerationRecord> sbomRequests = objectMapper.readValue(json, typeReference);
                 assertNotNull(sbomRequests);
                 assertEquals(id, sbomRequests.getContent().iterator().next().id());
                 assertEquals("QUARKUS", sbomRequests.getContent().iterator().next().identifier());

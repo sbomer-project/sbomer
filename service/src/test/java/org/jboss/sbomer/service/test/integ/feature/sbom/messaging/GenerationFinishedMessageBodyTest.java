@@ -75,12 +75,12 @@ class GenerationFinishedMessageBodyTest {
                 .sbom(
                         Sbom.builder()
                                 .id("429305915731435500")
-                                .link("https://sbomer/api/v1alpha3/sboms/429305915731435500")
+                                .link("https://sbomer/api/v1beta1/manifests/429305915731435500")
                                 .bom(
                                         Bom.builder()
                                                 .format(BomFormat.CYCLONEDX)
                                                 .version("1.6")
-                                                .link("https://sbomer/api/v1alpha3/sboms/429305915731435500/bom")
+                                                .link("https://sbomer/api/v1beta1/manifests/429305915731435500/bom")
                                                 .build())
                                 .generationRequest(
                                         OperationGenerationRequest.builder()
@@ -114,12 +114,12 @@ class GenerationFinishedMessageBodyTest {
                 .sbom(
                         Sbom.builder()
                                 .id("429305915731435500")
-                                .link("https://sbomer/api/v1alpha3/sboms/429305915731435500")
+                                .link("https://sbomer/api/v1beta1/manifests/429305915731435500")
                                 .bom(
                                         Bom.builder()
                                                 .format(BomFormat.CYCLONEDX)
                                                 .version("1.6")
-                                                .link("https://sbomer/api/v1alpha3/sboms/429305915731435500/bom")
+                                                .link("https://sbomer/api/v1beta1/manifests/429305915731435500/bom")
                                                 .build())
                                 .generationRequest(
                                         PncBuildGenerationRequest.builder()

@@ -61,47 +61,6 @@ class StatsResourceTest {
     SbomService sbomService;
 
     @Nested
-    class V1Alpha3 {
-
-        final String apiVersion = "v1alpha3";
-
-        @Test
-        void testEmptyStatsEndpoint() {
-            RestAssured.given()
-                    .when()
-                    .get(String.format("/api/%s/stats", apiVersion))
-                    .then()
-                    .statusCode(200)
-                    .body("resources.sboms.total", CoreMatchers.is(2))
-                    .body("resources.generationRequests.total", CoreMatchers.is(2))
-                    .body("resources.generationRequests.inProgress", CoreMatchers.is(0))
-                    .body("uptime", CoreMatchers.isA(String.class))
-                    .body("uptimeMillis", CoreMatchers.isA(Integer.class))
-                    .body("version", CoreMatchers.isA(String.class))
-                    .body("appEnv", CoreMatchers.is("prod"))
-                    .body("hostname", CoreMatchers.is("localhost"))
-                    .body("deployment.target", CoreMatchers.is("aws"))
-                    .body("deployment.type", CoreMatchers.is("preprod"))
-                    .body("deployment.zone", CoreMatchers.is("us-east-1"))
-                    .body("release", CoreMatchers.is("sbomer-abc"));
-        }
-
-        @Test
-        void testStatsEndpoint() {
-            Mockito.when(sbomService.countSboms()).thenReturn(12L);
-            Mockito.when(sbomService.countSbomGenerationRequests()).thenReturn(500L);
-
-            RestAssured.given()
-                    .when()
-                    .get(String.format("/api/%s/stats", apiVersion))
-                    .then()
-                    .statusCode(200)
-                    .body("resources.sboms.total", CoreMatchers.is(12))
-                    .body("resources.generationRequests.total", CoreMatchers.is(500));
-        }
-    }
-
-    @Nested
     class V1Beta1 {
 
         final String apiVersion = "v1beta1";

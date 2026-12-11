@@ -41,25 +41,6 @@ class StageStatsIT extends E2EStageBase {
     }
 
     @Test
-    void testStatsV1Alpha3() {
-        Response stats = getStats("v1alpha3");
-
-        stats.then()
-                .statusCode(200)
-                .body("resources.sboms.total", CoreMatchers.is(Matchers.greaterThanOrEqualTo(0)))
-                .body("resources.generationRequests.inProgress", CoreMatchers.is(Matchers.greaterThanOrEqualTo(0)))
-                .body("resources.generationRequests.total", CoreMatchers.is(Matchers.greaterThanOrEqualTo(0)))
-                .body("uptime", CoreMatchers.isA(String.class))
-                .body("uptimeMillis", CoreMatchers.is(Matchers.greaterThan(0)))
-                .body("version", CoreMatchers.isA(String.class))
-                .body("appEnv", CoreMatchers.is("stage"))
-                .body("deployment.target", CoreMatchers.is("aws"))
-                .body("deployment.type", CoreMatchers.is("preprod"))
-                .body("deployment.zone", CoreMatchers.is("us-east-1"))
-                .body("release", CoreMatchers.is("sbomer"));
-    }
-
-    @Test
     void testStatsV1beta1() {
         Response stats = getStats("v1beta1");
 
