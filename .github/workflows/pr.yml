@@ -10,13 +10,35 @@ permissions:
   checks: write
 
 jobs:
+  gate:
+    name: "Check trigger permissions"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check User Permission
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.triggering_actor }}
+        run: |
+          PERM=$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/${ACTOR}/permission" \
+            --jq '.permission' 2>/dev/null || echo "none")
+          echo "Current permission level is ${PERM}"
+
+          if [[ "$ACTOR" != "renovate[bot]" && ! "$PERM" =~ ^(write|maintain|admin)$ ]]; then
+            echo "${ACTOR} does not have permission to trigger the PR pipeline (permission: ${PERM})." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
   build:
     name: "Code"
+    needs: gate
     uses: ./.github/workflows/build-code.yml
     secrets: inherit
 
   build-ui:
     name: "UI"
+    needs: gate
     uses: ./.github/workflows/build-ui.yml
     secrets: inherit
 
