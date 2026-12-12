@@ -56,7 +56,7 @@ variables:
 # skip both test jobs and go straight from build to deploy.
 .maven:
   image:
-    name: registry.access.redhat.com/ubi9@sha256:fd3612ebe7968002122fb8c41df2cf9bd3f9916c573f7248113cdec1d6f4c245
+    name: registry.access.redhat.com/ubi9@sha256:b53a088876cc7b894a4facb45f9e9833bd13f33c017208932ad24d263314c7b9
     entrypoint: [""]
   cache:
     key: maven
