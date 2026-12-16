@@ -167,6 +167,24 @@ public abstract class E2EBase {
         return response;
     }
 
+    /*
+     * The manifests listing endpoint does not include the SBOM content, so in order to inspect it we need to fetch each
+     * manifest individually.
+     */
+    public Response getManifest(String manifestId) {
+        log.info("Fetching manifest with id '{}'", manifestId);
+
+        Response response = RestAssured.given()
+                .baseUri(getSbomerBaseUri())
+                .contentType(ContentType.JSON)
+                .when()
+                .get(String.format("/api/v1beta1/manifests/%s", manifestId));
+
+        log.info("Got manifest: {}", response.body().asPrettyString());
+
+        return response;
+    }
+
     public String requestGeneration(String jsonBody) {
         log.info("Requesting generation of manifest with jsonBody: {}", jsonBody);
 
