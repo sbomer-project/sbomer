@@ -21,8 +21,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.triggering_actor }}
         run: |
-          PERM=$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/${ACTOR}/permission" \
-            --jq '.permission' 2>/dev/null || echo "none")
+          if ! PERM=$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/${ACTOR}/permission" \
+            --jq '.permission' 2>/dev/null); then
+            PERM="none"
+          fi
           echo "Current permission level is ${PERM}"
 
           if [[ "$ACTOR" != "renovate[bot]" && ! "$PERM" =~ ^(write|maintain|admin)$ ]]; then

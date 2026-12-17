@@ -23,10 +23,15 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.github-token }}
         ACTOR: ${{ inputs.triggering-actor }}
-        REPO: ${{ inputs.repo-full-name }}
+        # Permissions must be checked against the base repository the workflow
+        # runs in, not the PR head repository (a fork), which the token cannot
+        # query and which says nothing about access to this repository.
+        REPO: ${{ github.repository }}
       run: |
-        PERM=$(gh api "repos/${REPO}/collaborators/${ACTOR}/permission" \
-          --jq '.permission' 2>/dev/null || echo "none")
+        if ! PERM=$(gh api "repos/${REPO}/collaborators/${ACTOR}/permission" \
+          --jq '.permission' 2>/dev/null); then
+          PERM="none"
+        fi
         echo "permission=${PERM}" >> "$GITHUB_OUTPUT"
         echo "Current permission level is ${PERM}"
 
