@@ -1,0 +1,5 @@
+{
+    "apiVersion": "sbomer.jboss.org/v1alpha1",
+    "type": "errata-advisory",
+    "advisoryId": 90243
+}

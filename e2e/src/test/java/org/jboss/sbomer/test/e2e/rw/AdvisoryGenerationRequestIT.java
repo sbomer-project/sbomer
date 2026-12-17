@@ -18,12 +18,14 @@
 package org.jboss.sbomer.test.e2e.rw;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import org.hamcrest.CoreMatchers;
 import org.jboss.sbomer.test.e2e.E2EStageBase;
@@ -90,6 +92,49 @@ class AdvisoryGenerationRequestIT extends E2EStageBase {
                 .body("totalHits", CoreMatchers.is(1));
 
         log.info("Advisory in QE status with RPM generated!");
+    }
+
+    /*
+     * RHEA-2025:90243-01 (httpd-2.4.62-1.el9) — a Brew build with CBOM generation enabled. Verifies that the generated
+     * SBOMs contain at least one component of type "cryptographic-asset".
+     */
+    @Test
+    void testCBOMGenerationOfAdvisory() throws IOException {
+        String requestBody = Files.readString(sbomPath("advisory-90243.json"));
+        String requestId = requestGeneration(requestBody);
+        waitForRequest(requestId, 60, TimeUnit.MINUTES);
+        List<String> generationIds = generationIdsFromRequest(requestId);
+        assertEquals(1, generationIds.size());
+        String generationId = generationIds.get(0);
+
+        log.info("Advisory with CBOM - Generation Request created: {}", generationId);
+
+        final Response response = getManifestsForGeneration(generationId);
+
+        response.then().statusCode(200);
+
+        int totalHits = response.body().jsonPath().getInt("totalHits");
+        assertTrue(totalHits > 0, "No manifests generated");
+
+        /*
+         * The manifests listing endpoint does not include the SBOM content, so we fetch each manifest individually to
+         * inspect its components.
+         */
+        List<String> manifestIds = response.body().jsonPath().getList("content.id");
+
+        boolean hasCryptoAsset = false;
+        for (String manifestId : manifestIds) {
+            List<String> componentTypes = getManifest(manifestId).body().jsonPath().getList("sbom.components.type");
+
+            if (componentTypes != null && componentTypes.contains("cryptographic-asset")) {
+                hasCryptoAsset = true;
+                break;
+            }
+        }
+
+        assertTrue(hasCryptoAsset, "No component of type 'cryptographic-asset' found in any generated SBOM");
+
+        log.info("Advisory with CBOM generated, SBOM contains 'cryptographic-asset' components!");
     }
 
 }
