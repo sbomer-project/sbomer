@@ -80,7 +80,7 @@
     <version.spdx>2.0.5</version.spdx>
     <version.packageurl>1.5.0</version.packageurl>
     <version.mapstruct>1.6.3</version.mapstruct>
-    <version.jandex>3.4.0</version.jandex>
+    <version.jandex>3.6.1</version.jandex>
     <version.opentelemetry-ext-cli-java>1.3.0</version.opentelemetry-ext-cli-java>
     <version.plexus-utils>3.5.1</version.plexus-utils>
 
